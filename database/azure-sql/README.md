@@ -28,9 +28,17 @@ Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en `master`, con SSMS, Az
 
 Los archivos contienen instrucciones `GO`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
 
+**Carga del DataMart:** después de instalar `004_etl_resiliencia.sql` y `005_vistas_analiticas.sql`, ejecutar una vez:
+
+```sql
+EXEC etl_resiliencia.usp_cargar_datamart_resiliencia;
+```
+
+Luego ejecutar `006_validaciones.sql` y `007_seguridad_api.sql`. El procedimiento ETL reconstruye las siete tablas de hechos dentro de una transacción; no vuelve a generar ni duplicar la carga OLTP sintética.
+
 ## Qué crea la carga sintética
 
-El generador usa un horizonte de 12 meses completos:
+El generador usa un horizonte de 12 meses completos y aborta la transacción si no se cumplen los controles de cohorte (200 estudiantes, 2.400 combinaciones estudiante-mes y entre 5 y 15 registros por mes):
 - 200 estudiantes con nombres ficticios y correos terminados en `.invalid`.
 - 3 terapeutas ficticios.
 - 3 salas: Individual, Grupal y Virtual.
