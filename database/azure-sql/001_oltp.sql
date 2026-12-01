@@ -42,10 +42,11 @@ BEGIN
         activo        BIT NOT NULL CONSTRAINT DF_terapeuta_activo DEFAULT (1),
         CONSTRAINT UQ_terapeuta_codigo UNIQUE (codigo_terapeuta)
     );
-    CREATE UNIQUE INDEX UX_terapeuta_email
-        ON oltp_resiliencia.terapeuta(email)
-        WHERE email IS NOT NULL;
 END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.terapeuta') AND name=N'UX_terapeuta_email')
+    CREATE UNIQUE INDEX UX_terapeuta_email ON oltp_resiliencia.terapeuta(email) WHERE email IS NOT NULL;
 GO
 
 IF OBJECT_ID(N'oltp_resiliencia.habito', N'U') IS NULL
@@ -80,10 +81,11 @@ BEGIN
         CONSTRAINT CK_estudiante_edad CHECK (edad IS NULL OR edad BETWEEN 16 AND 100),
         CONSTRAINT CK_estudiante_ciclo CHECK (ciclo_academico IS NULL OR ciclo_academico BETWEEN 1 AND 20)
     );
-    CREATE UNIQUE INDEX UX_estudiante_email
-        ON oltp_resiliencia.estudiante(email)
-        WHERE email IS NOT NULL;
 END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.estudiante') AND name=N'UX_estudiante_email')
+    CREATE UNIQUE INDEX UX_estudiante_email ON oltp_resiliencia.estudiante(email) WHERE email IS NOT NULL;
 GO
 
 IF OBJECT_ID(N'oltp_resiliencia.instrumento_evaluacion', N'U') IS NULL
@@ -313,21 +315,16 @@ END;
 GO
 
 /* Índices para consultas y uniones habituales del OLTP. */
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'IX_eval_clinica_estudiante_fecha')
-    CREATE INDEX IX_eval_clinica_estudiante_fecha
-        ON oltp_resiliencia.evaluacion_clinica(id_estudiante, fecha);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'IX_sesion_estudiante_inicio')
-    CREATE INDEX IX_sesion_estudiante_inicio
-        ON oltp_resiliencia.sesion_terapia(id_estudiante, fecha_hora_inicio);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'IX_registro_fecha_estudiante')
-    CREATE INDEX IX_registro_fecha_estudiante
-        ON oltp_resiliencia.registro_diario(fecha, id_estudiante);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'IX_brs_estudiante_fecha')
-    CREATE INDEX IX_brs_estudiante_fecha
-        ON oltp_resiliencia.evaluacion_resiliencia(id_estudiante, fecha);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'IX_ptgi_estudiante_fecha')
-    CREATE INDEX IX_ptgi_estudiante_fecha
-        ON oltp_resiliencia.evaluacion_crecimiento_postraumatico(id_estudiante, fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.evaluacion_clinica') AND name=N'IX_eval_clinica_estudiante_fecha')
+    CREATE INDEX IX_eval_clinica_estudiante_fecha ON oltp_resiliencia.evaluacion_clinica(id_estudiante, fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.sesion_terapia') AND name=N'IX_sesion_estudiante_inicio')
+    CREATE INDEX IX_sesion_estudiante_inicio ON oltp_resiliencia.sesion_terapia(id_estudiante, fecha_hora_inicio);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.registro_diario') AND name=N'IX_registro_fecha_estudiante')
+    CREATE INDEX IX_registro_fecha_estudiante ON oltp_resiliencia.registro_diario(fecha, id_estudiante);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.evaluacion_resiliencia') AND name=N'IX_brs_estudiante_fecha')
+    CREATE INDEX IX_brs_estudiante_fecha ON oltp_resiliencia.evaluacion_resiliencia(id_estudiante, fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'oltp_resiliencia.evaluacion_crecimiento_postraumatico') AND name=N'IX_ptgi_estudiante_fecha')
+    CREATE INDEX IX_ptgi_estudiante_fecha ON oltp_resiliencia.evaluacion_crecimiento_postraumatico(id_estudiante, fecha);
 GO
 
 /* Instrumentos identificados como sintéticos/no autorizados hasta validación local.
