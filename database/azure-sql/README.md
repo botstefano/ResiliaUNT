@@ -47,7 +47,7 @@ Los ítems BRS/PTGI son valores generados aleatoriamente para probar cálculo, v
 
 El generador no inserta contraseñas ni hashes. El informe establece que el backend genera las contraseñas de prueba, calcula bcrypt y conserva únicamente `password_hash`. Esta etapa de aprovisionamiento de cuentas debe implementarse en el backend y probarse antes de migrar la autenticación.
 
-El archivo `007_seguridad_api.sql` crea los roles `resilia_api_role` y `resilia_etl_role`, además de vistas administrativas que no muestran hashes. Después de ejecutar ese script, debe crearse el usuario contenido `resilia_api` con una contraseña privada y agregarse a `resilia_api_role`. No se debe utilizar `resilia_admin` como usuario permanente de la aplicación. Los secretos no se guardan en GitHub ni se comparten por chat.
+El archivo `007_seguridad_api.sql` crea los roles `resilia_api_role` y `resilia_etl_role`, además de vistas administrativas que no muestran hashes y procedimientos para crear/actualizar perfiles sin dar acceso directo a las columnas restringidas. Después de ejecutar ese script, debe crearse el usuario contenido `resilia_api` con una contraseña privada y agregarse a `resilia_api_role`. No se debe utilizar `resilia_admin` como usuario permanente de la aplicación. Los secretos no se guardan en GitHub ni se comparten por chat.
 
 ## Reglas analíticas respetadas
 
@@ -72,4 +72,5 @@ El procedimiento `etl_resiliencia.usp_cargar_datamart_resiliencia` realiza una r
 - No compartir la contraseña administrativa de Azure SQL en chats, repositorios o archivos.
 - No agregar valores secretos a GitHub. Las cadenas de conexión deben permanecer en variables privadas del backend.
 - Los scripts todavía no migran las rutas existentes de Next.js ni reemplazan Supabase Auth.
+- Los permisos SQL no sustituyen la autorización por rol y estudiante en el backend. Antes de usar datos no sintéticos se debe implementar y probar el filtrado por identidad/perfil en cada API; no exponer consultas irrestrictas del DataMart al navegador.
 - Ejecutar primero en `ResiliaUNT_DB` y validar los resultados antes de activar cualquier migración del backend.
