@@ -212,6 +212,38 @@ BEGIN
               AND D.es_actual=1
         );
 
+        /* Validar cobertura SCD2 antes de cargar hechos. Evita descartar eventos históricos
+           por falta de una versión vigente de estudiante en la fecha del evento. */
+        IF EXISTS (
+            SELECT 1
+            FROM (
+                SELECT id_estudiante,fecha AS fecha_evento
+                FROM oltp_resiliencia.evaluacion_clinica
+                UNION ALL
+                SELECT id_estudiante,CAST(fecha_hora_inicio AS DATE)
+                FROM oltp_resiliencia.sesion_terapia
+                UNION ALL
+                SELECT id_estudiante,fecha
+                FROM oltp_resiliencia.registro_diario
+                UNION ALL
+                SELECT id_estudiante,fecha
+                FROM oltp_resiliencia.evaluacion_resiliencia
+                UNION ALL
+                SELECT id_estudiante,fecha
+                FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico
+            ) AS Eventos
+            INNER JOIN oltp_resiliencia.estudiante oe
+                ON oe.id_estudiante=Eventos.id_estudiante AND oe.activo=1
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM datamart_resiliencia.dim_estudiante de
+                WHERE de.codigo_universitario=oe.codigo_universitario
+                  AND de.fecha_inicio_vigencia<=Eventos.fecha_evento
+                  AND (de.fecha_fin_vigencia IS NULL OR Eventos.fecha_evento<=de.fecha_fin_vigencia)
+            )
+        )
+            THROW 51020, 'ETL cancelado: existen eventos sin versión SCD2 de estudiante para su fecha.', 1;
+
         /* Dimensiones descriptivas por clave natural. */
         MERGE datamart_resiliencia.dim_terapeuta AS T
         USING (
