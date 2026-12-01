@@ -71,6 +71,91 @@ BEGIN
 END;
 GO
 
+/* Alta y actualización de perfiles sin exponer columnas restringidas. */
+CREATE OR ALTER PROCEDURE oltp_resiliencia.usp_crear_estudiante
+    @codigo_universitario VARCHAR(20),
+    @nombre NVARCHAR(150),
+    @edad TINYINT=NULL,
+    @genero NVARCHAR(20)=NULL,
+    @ciclo_academico TINYINT=NULL,
+    @turno NVARCHAR(20)=NULL,
+    @email NVARCHAR(150)=NULL
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO oltp_resiliencia.estudiante
+        (codigo_universitario,nombre,edad,genero,ciclo_academico,turno,email,activo)
+    VALUES
+        (@codigo_universitario,@nombre,@edad,@genero,@ciclo_academico,@turno,@email,1);
+
+    SELECT CAST(SCOPE_IDENTITY() AS INT) AS id_estudiante;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE oltp_resiliencia.usp_actualizar_estudiante
+    @id_estudiante INT,
+    @nombre NVARCHAR(150),
+    @edad TINYINT=NULL,
+    @genero NVARCHAR(20)=NULL,
+    @ciclo_academico TINYINT=NULL,
+    @turno NVARCHAR(20)=NULL,
+    @email NVARCHAR(150)=NULL,
+    @activo BIT
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE oltp_resiliencia.estudiante
+    SET nombre=@nombre,edad=@edad,genero=@genero,
+        ciclo_academico=@ciclo_academico,turno=@turno,email=@email,activo=@activo
+    WHERE id_estudiante=@id_estudiante;
+
+    IF @@ROWCOUNT=0
+        THROW 51035, 'No se encontró el estudiante.', 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE oltp_resiliencia.usp_crear_terapeuta
+    @codigo_terapeuta VARCHAR(20),
+    @nombre NVARCHAR(150),
+    @especialidad NVARCHAR(100)=NULL,
+    @colegiatura VARCHAR(50)=NULL,
+    @email NVARCHAR(150)=NULL
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO oltp_resiliencia.terapeuta
+        (codigo_terapeuta,nombre,especialidad,colegiatura,email,activo)
+    VALUES
+        (@codigo_terapeuta,@nombre,@especialidad,@colegiatura,@email,1);
+
+    SELECT CAST(SCOPE_IDENTITY() AS INT) AS id_terapeuta;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE oltp_resiliencia.usp_actualizar_terapeuta
+    @id_terapeuta INT,
+    @nombre NVARCHAR(150),
+    @especialidad NVARCHAR(100)=NULL,
+    @colegiatura VARCHAR(50)=NULL,
+    @email NVARCHAR(150)=NULL,
+    @activo BIT
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE oltp_resiliencia.terapeuta
+    SET nombre=@nombre,especialidad=@especialidad,
+        colegiatura=@colegiatura,email=@email,activo=@activo
+    WHERE id_terapeuta=@id_terapeuta;
+
+    IF @@ROWCOUNT=0
+        THROW 51036, 'No se encontró el terapeuta.', 1;
+END;
+GO
+
 CREATE OR ALTER PROCEDURE oltp_resiliencia.usp_actualizar_hash_estudiante
     @id_estudiante INT,
     @password_hash NVARCHAR(255)
@@ -138,6 +223,10 @@ GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.evaluacion_crecimiento_po
 GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.detalle_respuesta_ptgi TO resilia_api_role;
 
 GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_obtener_credencial TO resilia_api_role;
+GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_crear_estudiante TO resilia_api_role;
+GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_actualizar_estudiante TO resilia_api_role;
+GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_crear_terapeuta TO resilia_api_role;
+GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_actualizar_terapeuta TO resilia_api_role;
 GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_actualizar_hash_estudiante TO resilia_api_role;
 GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_actualizar_hash_terapeuta TO resilia_api_role;
 GRANT EXECUTE ON OBJECT::oltp_resiliencia.usp_recalcular_brs TO resilia_api_role;
