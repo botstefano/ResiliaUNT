@@ -91,7 +91,7 @@ BEGIN TRY
         CROSS JOIN sys.all_objects b
     )
     INSERT INTO oltp_resiliencia.estudiante
-        (codigo_universitario,nombre,edad,genero,ciclo_academico,turno,tipo_trauma,email,activo)
+        (codigo_universitario,nombre,edad,genero,ciclo_academico,turno,tipo_trauma,email,fecha_actualizacion,activo)
     SELECT
         CONCAT('SYN-2026-',RIGHT(CONCAT('000',n.n),3)),
         CONCAT(nm.nombre,N' ',ap1.apellido,N' ',ap2.apellido),
@@ -114,6 +114,7 @@ BEGIN TRY
             ELSE N'Experiencia desafiante (sintético)'
         END,
         CONCAT('SYN-2026-',RIGHT(CONCAT('000',n.n),3),'@demo.invalid'),
+        @MesInicio,
         1
     FROM Numeros n
     CROSS APPLY (SELECT TOP (1) nombre FROM @Nombres ORDER BY NEWID()) nm
@@ -184,21 +185,25 @@ BEGIN TRY
         fecha DATE NOT NULL
     );
 
+    CREATE TABLE #EstudianteMes (
+        id_estudiante INT NOT NULL,
+        mes DATE NOT NULL,
+        cantidad TINYINT NOT NULL,
+        PRIMARY KEY(id_estudiante,mes)
+    );
+
     ;WITH Meses AS (
         SELECT TOP (12)
             DATEADD(MONTH, ROW_NUMBER() OVER (ORDER BY (SELECT NULL))-1, @MesInicio) AS mes
         FROM sys.all_objects
-    ),
-    EstudianteMes AS (
-        SELECT
-            e.id_estudiante,
-            m.mes,
-            5 + ABS(CHECKSUM(NEWID()) % 11) AS cantidad
-        FROM oltp_resiliencia.estudiante e
-        CROSS JOIN Meses m
-        WHERE e.codigo_universitario LIKE 'SYN-2026-%'
-    ),
-    Dias AS (
+    )
+    INSERT INTO #EstudianteMes(id_estudiante,mes,cantidad)
+    SELECT e.id_estudiante,m.mes,5 + ABS(CHECKSUM(NEWID()) % 11)
+    FROM oltp_resiliencia.estudiante e
+    CROSS JOIN Meses m
+    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+
+    ;WITH Dias AS (
         SELECT DATEADD(DAY, n.n, @MesInicio) AS fecha
         FROM (
             SELECT TOP (DATEDIFF(DAY,@MesInicio,DATEADD(MONTH,12,@MesInicio)))
@@ -217,7 +222,7 @@ BEGIN TRY
                 PARTITION BY em.id_estudiante,em.mes
                 ORDER BY NEWID()
             ) AS rn
-        FROM EstudianteMes em
+        FROM #EstudianteMes em
         INNER JOIN Dias d
             ON d.fecha >= em.mes
            AND d.fecha < DATEADD(MONTH,1,em.mes)
