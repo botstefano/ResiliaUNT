@@ -18,20 +18,22 @@ SELECT
     (SELECT COUNT_BIG(*) FROM datamart_resiliencia.fact_metas) AS metas_dm,
     (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_diario WHERE red_apoyo IS NOT NULL) AS red_apoyo_oltp,
     (SELECT COUNT_BIG(*) FROM datamart_resiliencia.fact_red_apoyo) AS red_apoyo_dm,
-    (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_resiliencia WHERE estado_evaluacion=N'Validada' AND consentimiento_registrado=1
-        AND (SELECT COUNT_BIG(*) FROM oltp_resiliencia.detalle_respuesta_brs d WHERE d.id_evaluacion_brs=evaluacion_resiliencia.id_evaluacion_brs)=6) AS brs_validas_oltp,
+    (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_resiliencia b WHERE b.estado_evaluacion=N'Validada' AND b.consentimiento_registrado=1
+        AND (SELECT COUNT_BIG(*) FROM oltp_resiliencia.detalle_respuesta_brs d WHERE d.id_evaluacion_brs=b.id_evaluacion_brs)=6) AS brs_validas_oltp,
     (SELECT COUNT_BIG(*) FROM datamart_resiliencia.fact_evaluacion_resiliencia) AS brs_dm,
-    (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico WHERE estado_evaluacion=N'Validada' AND consentimiento_registrado=1
-        AND (SELECT COUNT_BIG(*) FROM oltp_resiliencia.detalle_respuesta_ptgi d WHERE d.id_evaluacion_cpt=evaluacion_crecimiento_postraumatico.id_evaluacion_cpt)=21) AS ptgi_validas_oltp,
+    (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico c WHERE c.estado_evaluacion=N'Validada' AND c.consentimiento_registrado=1
+        AND (SELECT COUNT_BIG(*) FROM oltp_resiliencia.detalle_respuesta_ptgi d WHERE d.id_evaluacion_cpt=c.id_evaluacion_cpt)=21) AS ptgi_validas_oltp,
     (SELECT COUNT_BIG(*) FROM datamart_resiliencia.fact_crecimiento_postraumatico) AS ptgi_dm;
 GO
 
 /* 2. Comprobación de dimensiones SCD2: una sola versión actual por código. */
-SELECT codigo_universitario,COUNT_BIG(*) AS versiones_actuales
-FROM datamart_resiliencia.dim_estudiante
-WHERE es_actual=1
-GROUP BY codigo_universitario
-HAVING COUNT_BIG(*)<>1;
+SELECT e.codigo_universitario,COUNT(d.estudiante_key) AS versiones_actuales
+FROM oltp_resiliencia.estudiante e
+LEFT JOIN datamart_resiliencia.dim_estudiante d
+    ON d.codigo_universitario=e.codigo_universitario AND d.es_actual=1
+WHERE e.activo=1
+GROUP BY e.codigo_universitario
+HAVING COUNT(d.estudiante_key)<>1;
 GO
 
 /* 3. BRS: seis respuestas únicas por aplicación publicada; puntaje entre 1 y 5. */
