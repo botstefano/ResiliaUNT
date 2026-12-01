@@ -39,6 +39,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    IF EXISTS (SELECT 1 FROM oltp_resiliencia.estudiante WHERE email=@email)
+       AND EXISTS (SELECT 1 FROM oltp_resiliencia.terapeuta WHERE email=@email)
+        THROW 51034, 'El correo está asociado a más de un tipo de cuenta.', 1;
+
     SELECT
         N'estudiante' AS tipo_cuenta,
         e.id_estudiante AS id_usuario,
@@ -123,7 +127,7 @@ GRANT SELECT ON OBJECT::oltp_resiliencia.terapeuta
     TO resilia_api_role;
 
 /* Escritura necesaria para los flujos operativos del portal. */
-GRANT INSERT,UPDATE ON OBJECT::oltp_resiliencia.registro_diario TO resilia_api_role;
+GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.registro_diario TO resilia_api_role;
 GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.registro_meta_diaria TO resilia_api_role;
 GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.sesion_terapia TO resilia_api_role;
 GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.solicitud_sesion TO resilia_api_role;
