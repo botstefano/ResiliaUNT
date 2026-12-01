@@ -137,7 +137,7 @@ BEGIN TRY
     /* 12 meses completos: una evaluación clínica por estudiante y mes. */
     ;WITH Meses AS (
         SELECT TOP (12)
-            DATEADD(MONTH, ROW_NUMBER() OVER (ORDER BY (SELECT NULL))-1, @MesInicio) AS mes
+            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
         FROM sys.all_objects
     )
     INSERT INTO oltp_resiliencia.evaluacion_clinica
@@ -158,7 +158,7 @@ BEGIN TRY
     /* Una sesión realizada por estudiante y mes. */
     ;WITH Meses AS (
         SELECT TOP (12)
-            DATEADD(MONTH, ROW_NUMBER() OVER (ORDER BY (SELECT NULL))-1, @MesInicio) AS mes
+            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
         FROM sys.all_objects
     )
     INSERT INTO oltp_resiliencia.sesion_terapia
@@ -194,7 +194,7 @@ BEGIN TRY
 
     ;WITH Meses AS (
         SELECT TOP (12)
-            DATEADD(MONTH, ROW_NUMBER() OVER (ORDER BY (SELECT NULL))-1, @MesInicio) AS mes
+            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
         FROM sys.all_objects
     )
     INSERT INTO #EstudianteMes(id_estudiante,mes,cantidad)
@@ -207,7 +207,7 @@ BEGIN TRY
         SELECT DATEADD(DAY, n.n, @MesInicio) AS fecha
         FROM (
             SELECT TOP (DATEDIFF(DAY,@MesInicio,DATEADD(MONTH,12,@MesInicio)))
-                ROW_NUMBER() OVER (ORDER BY (SELECT NULL))-1 AS n
+                CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1 AS n
             FROM sys.all_objects a
             CROSS JOIN sys.all_objects b
         ) n
@@ -363,6 +363,27 @@ BEGIN TRY
         estado_evaluacion=CASE WHEN t.n=21 THEN N'Validada' ELSE N'Incompleta' END
     FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico e
     INNER JOIN Totales t ON t.id_evaluacion_cpt=e.id_evaluacion_cpt;
+
+    /* Controles del generador: cohorte y frecuencia mensual esperadas. */
+    IF (SELECT COUNT_BIG(*) FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%')<>200
+        THROW 51010, 'Control de carga: se esperaban exactamente 200 estudiantes sintéticos.', 1;
+
+    IF (SELECT COUNT_BIG(*) FROM #EstudianteMes)<>2400
+        THROW 51011, 'Control de carga: se esperaban 2.400 combinaciones estudiante-mes.', 1;
+
+    IF EXISTS (
+        SELECT em.id_estudiante,em.mes,em.cantidad,COUNT(r.id_registro) AS registros
+        FROM #EstudianteMes em
+        LEFT JOIN #RegistrosSeed r
+            ON r.id_estudiante=em.id_estudiante
+           AND r.fecha>=em.mes
+           AND r.fecha<DATEADD(MONTH,1,em.mes)
+        GROUP BY em.id_estudiante,em.mes,em.cantidad
+        HAVING COUNT(r.id_registro)<>em.cantidad
+           OR COUNT(r.id_registro) NOT BETWEEN 5 AND 15
+    )
+        THROW 51012, 'Control de carga: cada estudiante debe tener entre 5 y 15 días registrados por mes.', 1;
 
     COMMIT TRANSACTION;
 
