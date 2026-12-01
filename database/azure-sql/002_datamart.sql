@@ -48,12 +48,13 @@ BEGIN
             fecha_fin_vigencia IS NULL OR fecha_fin_vigencia >= fecha_inicio_vigencia
         )
     );
-    CREATE UNIQUE INDEX UX_dim_estudiante_actual
-        ON datamart_resiliencia.dim_estudiante(codigo_universitario)
-        WHERE es_actual = 1;
-    CREATE INDEX IX_dim_estudiante_codigo_vigencia
-        ON datamart_resiliencia.dim_estudiante(codigo_universitario, fecha_inicio_vigencia, fecha_fin_vigencia);
 END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'datamart_resiliencia.dim_estudiante') AND name=N'UX_dim_estudiante_actual')
+    CREATE UNIQUE INDEX UX_dim_estudiante_actual ON datamart_resiliencia.dim_estudiante(codigo_universitario) WHERE es_actual=1;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'datamart_resiliencia.dim_estudiante') AND name=N'IX_dim_estudiante_codigo_vigencia')
+    CREATE INDEX IX_dim_estudiante_codigo_vigencia ON datamart_resiliencia.dim_estudiante(codigo_universitario,fecha_inicio_vigencia,fecha_fin_vigencia);
 GO
 
 IF OBJECT_ID(N'datamart_resiliencia.dim_terapeuta', N'U') IS NULL
