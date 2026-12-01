@@ -313,7 +313,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'datamart_re
     CREATE INDEX IX_fact_metas_estudiante_tiempo ON datamart_resiliencia.fact_metas(estudiante_key, tiempo_key);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'datamart_resiliencia.fact_red_apoyo') AND name=N'IX_fact_red_estudiante_tiempo')
     CREATE INDEX IX_fact_red_estudiante_tiempo ON datamart_resiliencia.fact_red_apoyo(estudiante_key, tiempo_key);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'datamart_resiliencia.fact_brs') AND name=N'IX_fact_brs_estudiante_tiempo')
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'datamart_resiliencia.fact_evaluacion_resiliencia') AND name=N'IX_fact_brs_estudiante_tiempo')
     CREATE INDEX IX_fact_brs_estudiante_tiempo ON datamart_resiliencia.fact_evaluacion_resiliencia(estudiante_key, tiempo_key);
 GO
 
