@@ -4,8 +4,8 @@ Esta carpeta contiene el primer paquete SQL para construir el OLTP y DataMart de
 
 ## Recursos Azure existentes
 
-- Servidor lógico: \`sql-resiliaunt1.database.windows.net\`
-- Base de datos: \`ResiliaUNT_DB\`
+- Servidor lógico: `sql-resiliaunt1.database.windows.net`
+- Base de datos: `ResiliaUNT_DB`
 - Región: Chile Central
 - Cómputo: General Purpose / Serverless / Gen5 / 1 vCore máximo
 - Almacenamiento máximo configurado: 10 GB
@@ -14,23 +14,24 @@ Esta carpeta contiene el primer paquete SQL para construir el OLTP y DataMart de
 
 ## Orden de ejecución
 
-Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en \`master\`, con SSMS, Azure Data Studio o un cliente SQL que soporte el separador de lote \`GO\`.
+Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en `master`, con SSMS, Azure Data Studio o un cliente SQL que soporte el separador de lote `GO`.
 
 | Orden | Archivo | Propósito |
 |---:|---|---|
-| 1 | \`001_oltp.sql\` | Esquema operacional 3FN en \`oltp_resiliencia\` |
-| 2 | \`002_datamart.sql\` | 9 dimensiones y 7 tablas de hechos en \`datamart_resiliencia\` |
-| 3 | \`003_seed_sintetico.sql\` | 200 estudiantes, 3 terapeutas, 3 salas, hábitos y eventos sintéticos |
-| 4 | \`004_etl_resiliencia.sql\` | Auditoría ETL, cálculo de BRS/PTGI y procedimiento de carga con MERGE/SCD2 |
-| 5 | \`005_vistas_analiticas.sql\` | KPIs y vistas lógicas para reportes |
-| 6 | \`006_validaciones.sql\` | Conteos, completitud psicométrica, integridad y KPI |
+| 1 | `001_oltp.sql` | Esquema operacional 3FN en `oltp_resiliencia` |
+| 2 | `002_datamart.sql` | 9 dimensiones y 7 tablas de hechos en `datamart_resiliencia` |
+| 3 | `003_seed_sintetico.sql` | 200 estudiantes, 3 terapeutas, 3 salas, hábitos y eventos sintéticos |
+| 4 | `004_etl_resiliencia.sql` | Auditoría ETL, cálculo de BRS/PTGI y procedimiento de carga con MERGE/SCD2 |
+| 5 | `005_vistas_analiticas.sql` | KPIs y vistas lógicas para reportes |
+| 6 | `006_validaciones.sql` | Conteos, completitud psicométrica, integridad y KPI |
+| 7 | `007_seguridad_api.sql` | Roles SQL de mínimo privilegio, vistas sin hashes y permisos de ETL |
 
-Los archivos contienen instrucciones \`GO\`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
+Los archivos contienen instrucciones `GO`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
 
 ## Qué crea la carga sintética
 
 El generador usa un horizonte de 12 meses completos:
-- 200 estudiantes con nombres ficticios y correos terminados en \`.invalid\`.
+- 200 estudiantes con nombres ficticios y correos terminados en `.invalid`.
 - 3 terapeutas ficticios.
 - 3 salas: Individual, Grupal y Virtual.
 - 3 hábitos de prueba: Meditación, Ejercicio y Red de apoyo.
@@ -40,11 +41,13 @@ El generador usa un horizonte de 12 meses completos:
 - Una categoría de meta por registro diario.
 - Aplicaciones BRS de prueba trimestrales y un subconjunto PTGI-21.
 
-Los ítems BRS/PTGI son valores generados aleatoriamente para probar cálculo, validaciones y visualizaciones. **No representan respuestas reales, consentimiento real, diagnósticos ni estimaciones de la población UNT.** El instrumento está etiquetado como \`SYNTHETIC-TEST-ONLY\`.
+Los ítems BRS/PTGI son valores generados aleatoriamente para probar cálculo, validaciones y visualizaciones. **No representan respuestas reales, consentimiento real, diagnósticos ni estimaciones de la población UNT.** El instrumento está etiquetado como `SYNTHETIC-TEST-ONLY`.
 
-## Credenciales sintéticas
+## Credenciales sintéticas y usuario de aplicación
 
-El script no inserta contraseñas ni hashes. El informe establece que el backend genera las contraseñas de prueba, calcula bcrypt y conserva únicamente \`password_hash\`. Esta etapa de aprovisionamiento de cuentas debe implementarse en el backend y probarse antes de migrar la autenticación.
+El generador no inserta contraseñas ni hashes. El informe establece que el backend genera las contraseñas de prueba, calcula bcrypt y conserva únicamente `password_hash`. Esta etapa de aprovisionamiento de cuentas debe implementarse en el backend y probarse antes de migrar la autenticación.
+
+El archivo `007_seguridad_api.sql` crea los roles `resilia_api_role` y `resilia_etl_role`, además de vistas administrativas que no muestran hashes. Después de ejecutar ese script, debe crearse el usuario contenido `resilia_api` con una contraseña privada y agregarse a `resilia_api_role`. No se debe utilizar `resilia_admin` como usuario permanente de la aplicación. Los secretos no se guardan en GitHub ni se comparten por chat.
 
 ## Reglas analíticas respetadas
 
@@ -54,12 +57,12 @@ El script no inserta contraseñas ni hashes. El informe establece que el backend
 - KPI 4 = promedio de interacciones sociales. El nivel percibido de apoyo es complementario.
 - PTGI-21 = puntaje global 0–105, separado de BRS; sin subescalas ni semáforo.
 - Cada hecho mantiene su grano. No unir hechos de hábitos, metas y red directamente sin agregarlos primero.
-- \`tipo_trauma\` permanece en OLTP y no se replica al DataMart.
-- \`dim_estudiante\` conserva versiones SCD tipo 2 con vigencia diaria.
+- `tipo_trauma` permanece en OLTP y no se replica al DataMart.
+- `dim_estudiante` conserva versiones SCD tipo 2 con vigencia diaria.
 
 ## ETL y Azure Data Factory
 
-El procedimiento \`etl_resiliencia.usp_cargar_datamart_resiliencia\` realiza una recarga transaccional completa de los hechos, apropiada para la cohorte sintética. También registra inicio, fin, estado y conteos en \`etl_resiliencia.ejecucion\`.
+El procedimiento `etl_resiliencia.usp_cargar_datamart_resiliencia` realiza una recarga transaccional completa de los hechos, apropiada para la cohorte sintética. También registra inicio, fin, estado y conteos en `etl_resiliencia.ejecucion`.
 
 **Azure Data Factory todavía no está creado ni configurado por estos scripts.** Una vez validada la ejecución SQL, ADF se configura con Linked Services/secretos y una actividad Stored Procedure que invoque el procedimiento anterior. Para operación se recomienda carga incremental con marca de agua y auditoría.
 
@@ -69,4 +72,4 @@ El procedimiento \`etl_resiliencia.usp_cargar_datamart_resiliencia\` realiza una
 - No compartir la contraseña administrativa de Azure SQL en chats, repositorios o archivos.
 - No agregar valores secretos a GitHub. Las cadenas de conexión deben permanecer en variables privadas del backend.
 - Los scripts todavía no migran las rutas existentes de Next.js ni reemplazan Supabase Auth.
-- Ejecutar primero en \`ResiliaUNT_DB\` y validar los resultados antes de activar cualquier migración del backend.
+- Ejecutar primero en `ResiliaUNT_DB` y validar los resultados antes de activar cualquier migración del backend.
