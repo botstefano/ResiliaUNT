@@ -1,0 +1,72 @@
+# ResiliaUNT — Azure SQL Database Foundation
+
+Esta carpeta contiene el primer paquete SQL para construir el OLTP y DataMart de Azure SQL de acuerdo con **Informe_ResiliaUNT_enfoque_dimensional_final2.docx**.
+
+## Recursos Azure existentes
+
+- Servidor lógico: \`sql-resiliaunt1.database.windows.net\`
+- Base de datos: \`ResiliaUNT_DB\`
+- Región: Chile Central
+- Cómputo: General Purpose / Serverless / Gen5 / 1 vCore máximo
+- Almacenamiento máximo configurado: 10 GB
+- Pausa automática: 1 hora
+- Firewall: reglas de salida de Render Oregon ya registradas
+
+## Orden de ejecución
+
+Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en \`master\`, con SSMS, Azure Data Studio o un cliente SQL que soporte el separador de lote \`GO\`.
+
+| Orden | Archivo | Propósito |
+|---:|---|---|
+| 1 | \`001_oltp.sql\` | Esquema operacional 3FN en \`oltp_resiliencia\` |
+| 2 | \`002_datamart.sql\` | 9 dimensiones y 7 tablas de hechos en \`datamart_resiliencia\` |
+| 3 | \`003_seed_sintetico.sql\` | 200 estudiantes, 3 terapeutas, 3 salas, hábitos y eventos sintéticos |
+| 4 | \`004_etl_resiliencia.sql\` | Auditoría ETL, cálculo de BRS/PTGI y procedimiento de carga con MERGE/SCD2 |
+| 5 | \`005_vistas_analiticas.sql\` | KPIs y vistas lógicas para reportes |
+| 6 | \`006_validaciones.sql\` | Conteos, completitud psicométrica, integridad y KPI |
+
+Los archivos contienen instrucciones \`GO\`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
+
+## Qué crea la carga sintética
+
+El generador usa un horizonte de 12 meses completos:
+- 200 estudiantes con nombres ficticios y correos terminados en \`.invalid\`.
+- 3 terapeutas ficticios.
+- 3 salas: Individual, Grupal y Virtual.
+- 3 hábitos de prueba: Meditación, Ejercicio y Red de apoyo.
+- 1 evaluación clínica por estudiante/mes.
+- 1 sesión realizada por estudiante/mes.
+- Entre 5 y 15 registros de hábito por estudiante/mes.
+- Una categoría de meta por registro diario.
+- Aplicaciones BRS de prueba trimestrales y un subconjunto PTGI-21.
+
+Los ítems BRS/PTGI son valores generados aleatoriamente para probar cálculo, validaciones y visualizaciones. **No representan respuestas reales, consentimiento real, diagnósticos ni estimaciones de la población UNT.** El instrumento está etiquetado como \`SYNTHETIC-TEST-ONLY\`.
+
+## Credenciales sintéticas
+
+El script no inserta contraseñas ni hashes. El informe establece que el backend genera las contraseñas de prueba, calcula bcrypt y conserva únicamente \`password_hash\`. Esta etapa de aprovisionamiento de cuentas debe implementarse en el backend y probarse antes de migrar la autenticación.
+
+## Reglas analíticas respetadas
+
+- BRS (6 ítems; 2, 4 y 6 invertidos) genera KPI 1 en escala 1–5, sin semáforo clínico.
+- Pensamientos intrusivos se conservan junto con su período de referencia; comparar períodos equivalentes.
+- Metas = cumplidas / (cumplidas + pendientes) × 100.
+- KPI 4 = promedio de interacciones sociales. El nivel percibido de apoyo es complementario.
+- PTGI-21 = puntaje global 0–105, separado de BRS; sin subescalas ni semáforo.
+- Cada hecho mantiene su grano. No unir hechos de hábitos, metas y red directamente sin agregarlos primero.
+- \`tipo_trauma\` permanece en OLTP y no se replica al DataMart.
+- \`dim_estudiante\` conserva versiones SCD tipo 2 con vigencia diaria.
+
+## ETL y Azure Data Factory
+
+El procedimiento \`etl_resiliencia.usp_cargar_datamart_resiliencia\` realiza una recarga transaccional completa de los hechos, apropiada para la cohorte sintética. También registra inicio, fin, estado y conteos en \`etl_resiliencia.ejecucion\`.
+
+**Azure Data Factory todavía no está creado ni configurado por estos scripts.** Una vez validada la ejecución SQL, ADF se configura con Linked Services/secretos y una actividad Stored Procedure que invoque el procedimiento anterior. Para operación se recomienda carga incremental con marca de agua y auditoría.
+
+## Seguridad y alcance
+
+- No ejecutar el generador sintético en datos reales.
+- No compartir la contraseña administrativa de Azure SQL en chats, repositorios o archivos.
+- No agregar valores secretos a GitHub. Las cadenas de conexión deben permanecer en variables privadas del backend.
+- Los scripts todavía no migran las rutas existentes de Next.js ni reemplazan Supabase Auth.
+- Ejecutar primero en \`ResiliaUNT_DB\` y validar los resultados antes de activar cualquier migración del backend.
