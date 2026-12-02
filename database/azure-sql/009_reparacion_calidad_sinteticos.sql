@@ -28,6 +28,23 @@ IF OBJECT_ID(N'oltp_resiliencia.terapeuta_estudiante', N'U') IS NULL
 IF COL_LENGTH(N'oltp_resiliencia.registro_diario', N'contactos_activos') IS NULL
     THROW 51093, 'Falta la columna contactos_activos. Ejecute 008_app_backend.sql.', 1;
 
+IF (SELECT COUNT_BIG(*) FROM oltp_resiliencia.estudiante
+    WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1) <> 200
+    THROW 51095, 'Se esperaban exactamente 200 estudiantes sintéticos activos.', 1;
+IF (SELECT COUNT_BIG(*) FROM oltp_resiliencia.terapeuta
+    WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1) <> 3
+    THROW 51096, 'Se esperaban exactamente 3 terapeutas sintéticos activos.', 1;
+IF (SELECT COUNT_BIG(*) FROM oltp_resiliencia.sala_terapia
+    WHERE codigo_sala LIKE 'SYN-SAL-%') <> 3
+    THROW 51097, 'Se esperaban exactamente 3 salas sintéticas.', 1;
+IF (SELECT COUNT_BIG(*) FROM oltp_resiliencia.habito
+    WHERE codigo_habito LIKE 'SYN-HAB-%' AND activo=1) <> 3
+    THROW 51098, 'Se esperaban exactamente 3 hábitos sintéticos activos.', 1;
+IF (SELECT COUNT_BIG(*) FROM oltp_resiliencia.terapeuta_estudiante a
+    INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=a.id_estudiante
+    WHERE e.codigo_universitario LIKE 'SYN-2026-%' AND a.activo=1) <> 200
+    THROW 51099, 'Se esperaban exactamente 200 asignaciones profesionales activas.', 1;
+
 BEGIN TRY
     BEGIN TRANSACTION;
 
@@ -347,6 +364,17 @@ FROM oltp_resiliencia.meta_personal m
 INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=m.id_estudiante
 WHERE e.codigo_universitario LIKE 'SYN-2026-%'
   AND m.activa=1;
+
+SELECT
+    COUNT_BIG(*) AS sesiones_sinteticas,
+    SUM(CASE WHEN s.id_terapeuta<>a.id_terapeuta THEN 1 ELSE 0 END) AS sesiones_fuera_de_cartera,
+    MIN(CONVERT(TIME(0),s.fecha_hora_inicio)) AS primera_hora_utc,
+    MAX(CONVERT(TIME(0),s.fecha_hora_inicio)) AS ultima_hora_utc
+FROM oltp_resiliencia.sesion_terapia s
+INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+INNER JOIN oltp_resiliencia.terapeuta_estudiante a
+    ON a.id_estudiante=s.id_estudiante AND a.activo=1
+WHERE e.codigo_universitario LIKE 'SYN-2026-%';
 
 PRINT N'009_reparacion_calidad_sinteticos.sql: reparación completada.';
 GO
