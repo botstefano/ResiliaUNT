@@ -46,11 +46,11 @@ export async function GET(request: Request) {
             id_registro_habito: number; id_habito: number; fecha: string;
             intensidad: string; completado: boolean;
           }>(`
-            SELECT id_registro AS id_registro_habito, id_habito, fecha,
-                   intensidad, habito_completado AS completado
-            FROM oltp_resiliencia.registro_diario
+            SELECT id_registro_habito, id_habito, fecha,
+                   intensidad, completado
+            FROM oltp_resiliencia.registro_habito
             WHERE id_estudiante = @studentId AND fecha = @date
-              AND id_habito IS NOT NULL;
+            ORDER BY id_habito;
           `),
       ]);
       return NextResponse.json({ habits: habits.recordset, records: records.recordset, date }, {
@@ -74,9 +74,8 @@ export async function GET(request: Request) {
   const [habitsResult, recordsResult] = await Promise.all([
     habitQuery,
     supabase.schema("oltp_resiliencia").from("registro_habito").select("id_registro_habito, id_habito, fecha, intensidad, completado").eq("id_estudiante", profile.id_estudiante).eq("fecha", date)
-      .order("created_at", { ascending: false })
-      .order("id_registro_habito", { ascending: false })
-      .limit(1),
+      .order("id_habito", { ascending: true })
+      .order("id_registro_habito", { ascending: true }),
   ]);
   if (habitsResult.error || recordsResult.error) return NextResponse.json({ error: "No se pudieron cargar los hábitos." }, { status: 500 });
   return NextResponse.json({ habits: habitsResult.data ?? [], records: recordsResult.data ?? [], date });
@@ -110,20 +109,25 @@ export async function POST(request: Request) {
           )
             THROW 51040, 'El hábito no pertenece al catálogo sintético activo.', 1;
 
-          MERGE oltp_resiliencia.registro_diario WITH (HOLDLOCK) AS target
-          USING (SELECT @studentId AS id_estudiante, @date AS fecha) AS source
+          MERGE oltp_resiliencia.registro_habito WITH (HOLDLOCK) AS target
+          USING (
+            SELECT @studentId AS id_estudiante,
+                   @date AS fecha,
+                   @habitId AS id_habito
+          ) AS source
              ON target.id_estudiante = source.id_estudiante
             AND target.fecha = source.fecha
+            AND target.id_habito = source.id_habito
           WHEN MATCHED THEN
-            UPDATE SET id_habito = @habitId, intensidad = @intensity,
-                       dias_registrados = 1, habito_completado = @completed
+            UPDATE SET intensidad = @intensity,
+                       completado = @completed,
+                       updated_at = SYSUTCDATETIME()
           WHEN NOT MATCHED THEN
-            INSERT (id_estudiante, fecha, id_habito, intensidad,
-                    dias_registrados, habito_completado)
-            VALUES (@studentId, @date, @habitId, @intensity, 1, @completed)
-          OUTPUT INSERTED.id_registro AS id_registro_habito,
-                 INSERTED.id_habito, INSERTED.fecha, INSERTED.intensidad,
-                 INSERTED.habito_completado AS completado;
+            INSERT (id_estudiante, fecha, id_habito, intensidad, completado)
+            VALUES (@studentId, @date, @habitId, @intensity, @completed)
+          OUTPUT INSERTED.id_registro_habito, INSERTED.id_habito,
+                 INSERTED.fecha, INSERTED.intensidad,
+                 INSERTED.completado;
         `);
       return NextResponse.json({ record: result.recordset[0], datamartRefreshed: false }, { status: 201 });
     } catch (error) {
@@ -148,13 +152,14 @@ export async function POST(request: Request) {
 
   const payload = { ...parsed.data, id_estudiante: profile.id_estudiante };
 
-  // Un único hábito por estudiante y fecha también en el backend Supabase.
-  // Si ya hay filas históricas duplicadas, se actualiza la más reciente sin borrar el historial.
+  // Cada hábito se conserva de forma independiente por estudiante, fecha e id_habito.
+  // Guardar otro hábito el mismo día crea otra fila; repetir el mismo actualiza solo esa fila.
   const { data: existing, error: existingError } = await supabase.schema("oltp_resiliencia")
     .from("registro_habito")
     .select("id_registro_habito")
     .eq("id_estudiante", profile.id_estudiante)
     .eq("fecha", parsed.data.fecha)
+    .eq("id_habito", parsed.data.id_habito)
     .order("created_at", { ascending: false })
     .order("id_registro_habito", { ascending: false })
     .limit(1)
@@ -167,7 +172,6 @@ export async function POST(request: Request) {
   const result = existing
     ? await supabase.schema("oltp_resiliencia").from("registro_habito")
         .update({
-          id_habito: parsed.data.id_habito,
           intensidad: parsed.data.intensidad,
           completado: parsed.data.completado,
         })
