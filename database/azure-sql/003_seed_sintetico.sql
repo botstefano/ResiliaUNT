@@ -154,6 +154,7 @@ BEGIN TRY
         FROM (
             SELECT TOP (12) ROW_NUMBER() OVER (ORDER BY object_id) AS numero
             FROM sys.all_objects
+            ORDER BY object_id
         ) n
     ),
     Terapeutas AS (
@@ -203,6 +204,7 @@ BEGIN TRY
         FROM (
             SELECT TOP (12) ROW_NUMBER() OVER (ORDER BY object_id) AS numero
             FROM sys.all_objects
+            ORDER BY object_id
         ) n
     ),
     Terapeutas AS (
