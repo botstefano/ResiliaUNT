@@ -1,3 +1,6 @@
+USE ResiliaUNT_DB;
+GO
+
 /*
   RESILIAUNT — Extensión de OLTP para el backend de la aplicación
   Script: 008_app_backend.sql
