@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { formatSqlDateOnly } from "@/lib/dates";
 
 type Goal = {
   id_meta: number; categoria: string; descripcion: string; fecha_objetivo: string | null;
@@ -83,7 +84,7 @@ export default function GoalsManager() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1"><span className="text-xs font-medium text-brand-700">{goal.categoria}</span>
                   <p className="mt-1 text-sm font-medium">{goal.descripcion}</p>
-                  <p className="mt-2 text-xs text-muted">Objetivo: {goal.fecha_objetivo || "Sin fecha"}</p>
+                  <p className="mt-2 text-xs text-muted">Objetivo: {goal.fecha_objetivo ? formatSqlDateOnly(goal.fecha_objetivo) : "Sin fecha"}</p>
                 </div>
                 <span className={"rounded-full px-3 py-1 text-xs font-medium " + (goal.ultimo_estado === "Cumplida" ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-700")}>{goal.ultimo_estado}</span>
               </div>
