@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         `),
         pool.request()
           .input("studentId", sql.Int, app.profile.id_estudiante)
-          .input("date", sql.Date, date)
+          .input("date", sql.Date, new Date(date + "T12:00:00.000Z"))
           .query<{
             id_registro_habito: number; id_habito: number; fecha: string;
             intensidad: string; completado: boolean;
@@ -93,7 +93,7 @@ export async function POST(request: Request) {
       const result = await pool.request()
         .input("studentId", sql.Int, app.profile.id_estudiante)
         .input("habitId", sql.Int, parsed.data.id_habito)
-        .input("date", sql.Date, parsed.data.fecha)
+        .input("date", sql.Date, new Date(parsed.data.fecha + "T12:00:00.000Z"))
         .input("intensity", sql.NVarChar(20), parsed.data.intensidad)
         .input("completed", sql.Bit, parsed.data.completado)
         .query<{
