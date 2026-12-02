@@ -19,8 +19,8 @@ function dateForSql(value: string) {
 export async function GET() {
   const app = await getApplicationContext();
   if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  if (app.backend !== "azure" || !app.profile) {
-    return NextResponse.json({ error: "Las solicitudes de sesiones están disponibles con Azure SQL." }, { status: 403 });
+  if (app.backend !== "azure" || !app.profile || app.profile.isDemo !== true) {
+    return NextResponse.json({ error: "Las solicitudes de sesiones están habilitadas para los perfiles sintéticos actuales de Azure." }, { status: 403 });
   }
 
   try {
@@ -70,7 +70,7 @@ export async function GET() {
           "FROM oltp_resiliencia.solicitud_sesion AS s",
           "INNER JOIN oltp_resiliencia.estudiante AS e ON e.id_estudiante = s.id_estudiante",
           "WHERE s.id_terapeuta_asignado = @therapistId",
-          "AND e.activo = 1",
+          "AND e.activo = 1 AND e.codigo_universitario LIKE 'SYN-2026-%'",
           "AND EXISTS (",
           "  SELECT 1 FROM oltp_resiliencia.terapeuta_estudiante AS a",
           "  WHERE a.id_terapeuta = @therapistId AND a.id_estudiante = s.id_estudiante",
@@ -96,7 +96,7 @@ export async function GET() {
 export async function POST() {
   const app = await getApplicationContext();
   if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  if (app.backend !== "azure" || app.profile?.rol !== "estudiante" || !app.profile.id_estudiante) {
+  if (app.backend !== "azure" || app.profile?.rol !== "estudiante" || !app.profile.id_estudiante || app.profile.isDemo !== true) {
     return NextResponse.json({ error: "Solo un estudiante con sesión Azure puede solicitar una sesión adicional." }, { status: 403 });
   }
 
@@ -167,7 +167,7 @@ export async function POST() {
 export async function PATCH(request: Request) {
   const app = await getApplicationContext();
   if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  if (app.backend !== "azure" || app.profile?.rol !== "terapeuta" || !app.profile.id_terapeuta) {
+  if (app.backend !== "azure" || app.profile?.rol !== "terapeuta" || !app.profile.id_terapeuta || app.profile.isDemo !== true) {
     return NextResponse.json({ error: "Solo un terapeuta con sesión Azure puede gestionar solicitudes." }, { status: 403 });
   }
 
