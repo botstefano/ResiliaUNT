@@ -101,8 +101,8 @@ export async function POST(request: Request) {
         .input("studentId", sql.Int, app.profile.id_estudiante)
         .input("category", sql.NVarChar(50), parsed.data.categoria)
         .input("description", sql.NVarChar(180), parsed.data.descripcion)
-        .input("createdDate", sql.Date, today)
-        .input("targetDate", sql.Date, parsed.data.fecha_objetivo || null);
+        .input("createdDate", sql.Date, new Date(today + "T12:00:00.000Z"))
+        .input("targetDate", sql.Date, parsed.data.fecha_objetivo ? new Date(parsed.data.fecha_objetivo + "T12:00:00.000Z") : null);
       const created = await createRequest.query<{ id_meta: number }>(`
         INSERT INTO oltp_resiliencia.meta_personal
           (id_estudiante, categoria, descripcion, fecha_creacion, fecha_objetivo, activa)
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
       if (!goalId) throw new Error("No se pudo recuperar la meta creada.");
       await new sql.Request(transaction)
         .input("goalId", sql.BigInt, goalId)
-        .input("createdDate", sql.Date, today)
+        .input("createdDate", sql.Date, new Date(today + "T12:00:00.000Z"))
         .query(`
           INSERT INTO oltp_resiliencia.registro_meta (id_meta, fecha, estado)
           VALUES (@goalId, @createdDate, N'Pendiente');
@@ -188,7 +188,7 @@ export async function PUT(request: Request) {
       await pool.request()
         .input("studentId", sql.Int, app.profile.id_estudiante)
         .input("goalId", sql.BigInt, parsed.data.id_meta)
-        .input("date", sql.Date, todayInPeru())
+        .input("date", sql.Date, new Date(todayInPeru() + "T12:00:00.000Z"))
         .input("state", sql.NVarChar(20), parsed.data.estado)
         .query(`
           IF NOT EXISTS (
