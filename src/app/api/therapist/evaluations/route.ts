@@ -54,7 +54,7 @@ export async function POST(request: Request) {
         .input("studentId", sql.Int, parsed.data.id_estudiante)
         .input("therapistId", sql.Int, app.profile.id_terapeuta)
         .input("roomId", sql.Int, parsed.data.id_sala)
-        .input("date", sql.Date, parsed.data.fecha)
+        .input("date", sql.Date, new Date(parsed.data.fecha + "T12:00:00.000Z"))
         .input("intrusive", sql.Decimal(6, 2), parsed.data.pensamientos_intrusivos)
         .input("periodDays", sql.SmallInt, parsed.data.periodo_referencia_dias)
         .query(`
