@@ -195,7 +195,6 @@ BEGIN CATCH
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
-GO
 
 SELECT
     @FilasInsertadas AS sesiones_nuevas_insertadas,
