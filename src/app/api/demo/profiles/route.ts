@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import sql from "mssql";
 import { getAzureSqlPool } from "@/lib/azure-sql/client";
 
 
