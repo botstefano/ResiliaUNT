@@ -72,6 +72,7 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
   const [
     studentsResult,
     brsResult,
+    brsByStudentResult,
     clinicalResult,
     goalsResult,
     goalsByCategoryResult,
@@ -79,6 +80,7 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
     networkByLevelResult,
     ptgiResult,
     habitsResult,
+    habitParticipantsResult,
     latestHabitResult,
     brsTrendResult,
     intrusiveTrendResult,
@@ -100,6 +102,18 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
       "WHERE t.fecha BETWEEN @periodStart AND @periodEnd",
       "AND EXISTS (SELECT 1 FROM oltp_resiliencia.estudiante AS e",
       "WHERE e.codigo_universitario = d.codigo_universitario AND e.id_estudiante IN __STUDENT_IDS__);",
+    ].join(" ")),
+    run<{ codigo_universitario: string; fecha: Date | string; value: number | string | null }>([
+      "WITH RankedBRS AS (",
+      "SELECT d.codigo_universitario, t.fecha, f.puntaje_brs_promedio AS value,",
+      "ROW_NUMBER() OVER (PARTITION BY d.codigo_universitario ORDER BY t.fecha DESC, f.id_evaluacion_brs_oltp DESC) AS rn",
+      "FROM datamart_resiliencia.fact_evaluacion_resiliencia AS f",
+      "INNER JOIN datamart_resiliencia.dim_tiempo AS t ON t.tiempo_key = f.tiempo_key",
+      "INNER JOIN datamart_resiliencia.dim_estudiante AS d ON d.estudiante_key = f.estudiante_key",
+      "WHERE t.fecha BETWEEN @periodStart AND @periodEnd",
+      "AND EXISTS (SELECT 1 FROM oltp_resiliencia.estudiante AS e",
+      "WHERE e.codigo_universitario = d.codigo_universitario AND e.id_estudiante IN __STUDENT_IDS__)",
+      ") SELECT codigo_universitario, fecha, value FROM RankedBRS WHERE rn = 1;",
     ].join(" ")),
     run<{ codigo_universitario: string; fecha: Date | string; value: number | string | null; periodo_referencia_dias: number }>([
       "SELECT d.codigo_universitario, t.fecha, f.pensamientos_intrusivos AS value,",
@@ -179,6 +193,14 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
       "AND r.id_estudiante IN __STUDENT_IDS__",
       "GROUP BY h.nombre, r.intensidad ORDER BY h.nombre, r.intensidad;",
     ].join(" ")),
+    run<{ nombre: string; participantes: number }>([
+      "SELECT h.nombre, COUNT(DISTINCT r.id_estudiante) AS participantes",
+      "FROM oltp_resiliencia.registro_habito AS r",
+      "INNER JOIN oltp_resiliencia.habito AS h ON h.id_habito = r.id_habito",
+      "WHERE r.fecha BETWEEN @periodStart AND @periodEnd AND h.activo = 1",
+      "AND r.id_estudiante IN __STUDENT_IDS__",
+      "GROUP BY h.nombre;",
+    ].join(" ")),
     run<{ id_estudiante: number; ultimaFecha: Date | string | null }>([
       "SELECT r.id_estudiante, MAX(r.fecha) AS ultimaFecha",
       "FROM oltp_resiliencia.registro_habito AS r",
@@ -211,6 +233,12 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
 
   const roster = studentsResult.recordset;
   const brs = brsResult.recordset[0];
+  const brsByStudent = new Map<string, { fecha: string; value: number | null }>();
+  for (const row of brsByStudentResult.recordset) {
+    brsByStudent.set(row.codigo_universitario, {
+      fecha: isoDate(row.fecha), value: row.value == null ? null : Number(row.value),
+    });
+  }
   const clinicalByStudent = new Map<string, { fecha: string; value: number | null }>();
   for (const row of clinicalResult.recordset) {
     if (!clinicalByStudent.has(row.codigo_universitario)) {
@@ -226,11 +254,14 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
   }
   const rosterWithMeasures = roster.map((student) => {
     const clinical = clinicalByStudent.get(student.codigo_universitario);
+    const resilience = brsByStudent.get(student.codigo_universitario);
     return {
       codigo: student.codigo_universitario,
       nombre: student.nombre_visible,
       ciclo: student.ciclo_academico,
       turno: student.turno,
+      resilienciaBRS: resilience?.value ?? null,
+      fechaBRS: resilience?.fecha ?? null,
       pensamientosIntrusivos7Dias: clinical?.value ?? null,
       ultimaEvaluacionIntrusivos: clinical?.fecha ?? null,
       ultimoRegistroHabito: latestHabitByStudent.get(student.id_estudiante) ?? null,
@@ -265,8 +296,12 @@ async function fetchAzureAnalytics(pool: ConnectionPool, ids: number[], periodDa
       if (!group.ultimaFecha || value > group.ultimaFecha) group.ultimaFecha = value;
     }
   }
+  const habitParticipants = new Map<string, number>(
+    habitParticipantsResult.recordset.map((row) => [row.nombre, Number(row.participantes)])
+  );
   const habitos = [...habitGroups.entries()].map(([nombre, value]) => ({
     nombre, registros: value.registros, completados: value.completados,
+    participantes: habitParticipants.get(nombre) ?? 0,
     intensidad: [...value.intensidad.entries()].map(([nivel, stats]) => ({
       nivel, registros: stats.registros, completados: stats.completados,
     })),
