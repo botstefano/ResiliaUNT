@@ -28,9 +28,19 @@ export function formatSqlDateTimePeru(value: string | null | undefined): string 
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("es-PE", {
+
+  const dateLabel = new Intl.DateTimeFormat("es-PE", {
     timeZone: "America/Lima",
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
   }).format(date);
+  const timeLabel = new Intl.DateTimeFormat("es-PE", {
+    timeZone: "America/Lima",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+
+  return dateLabel + ", " + timeLabel;
 }
