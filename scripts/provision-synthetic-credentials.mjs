@@ -82,13 +82,23 @@ async function main() {
       );
     }
 
+    const rotateArgument = process.argv.find((argument) => argument.startsWith("--rotate-email="));
+    const rotateEmail = rotateArgument ? rotateArgument.slice("--rotate-email=".length).trim().toLowerCase() : null;
+    const targetAccounts = rotateEmail
+      ? accounts.filter((account) => account.email.toLowerCase() === rotateEmail)
+      : accounts;
+
+    if (rotateEmail && targetAccounts.length !== 1) {
+      throw new Error("El correo indicado no corresponde a una única cuenta sintética activa. No se modificó ninguna contraseña.");
+    }
+
     const pending = [];
-    for (const account of accounts) {
+    for (const account of targetAccounts) {
       const existing = await pool.request()
         .input("email", sql.NVarChar(150), account.email)
         .execute("oltp_resiliencia.usp_obtener_credencial");
       const storedHash = existing.recordset[0]?.password_hash;
-      if (storedHash) continue;
+      if (storedHash && !rotateEmail) continue;
 
       const temporaryPassword = randomBytes(PASSWORD_LENGTH_BYTES).toString("base64url");
       const passwordHash = await makePasswordHash(temporaryPassword);
@@ -101,7 +111,9 @@ async function main() {
     }
 
     console.log("Perfiles sin contraseña detectados: " + pending.length);
-    console.log("Se generarán contraseñas únicas y aleatorias; las existentes no se reemplazarán.");
+    console.log(rotateEmail
+      ? "Se rotará únicamente la contraseña de: " + rotateEmail
+      : "Se generarán contraseñas únicas para hashes vacíos; las existentes no se reemplazarán.");
     const answer = await new Promise((resolve) => {
       process.stdout.write("Escribe PROVISION para continuar: ");
       process.stdin.setEncoding("utf8");
