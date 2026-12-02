@@ -17,11 +17,9 @@ export default function TherapistWorkspace() {
   const [roomId, setRoomId] = useState("");
   const [tab, setTab] = useState<Tab>("clinical");
   const [date, setDate] = useState(todayInPeru());
-  const [resilience, setResilience] = useState("50");
   const [intrusive, setIntrusive] = useState("0");
-  const [period, setPeriod] = useState("30");
-  const [sessionCount, setSessionCount] = useState("0");
-  const [supportActive, setSupportActive] = useState("true");
+  const [period, setPeriod] = useState("7");
+  const [supportLevel, setSupportLevel] = useState("Media");
   const [contacts, setContacts] = useState("0");
   const [interactions, setInteractions] = useState("0");
   const [sessionAt, setSessionAt] = useState("");
@@ -59,10 +57,10 @@ export default function TherapistWorkspace() {
       let body: Record<string, string | number | boolean | null> = {};
       if (tab === "clinical") {
         endpoint = "/api/therapist/evaluations";
-        body = { id_estudiante: Number(studentId), fecha: date, id_sala: roomId ? Number(roomId) : null, indice_resiliencia: Number(resilience), pensamientos_intrusivos: Number(intrusive), periodo_referencia_dias: Number(period), cantidad_sesiones: Number(sessionCount) };
+        body = { id_estudiante: Number(studentId), fecha: date, id_sala: roomId ? Number(roomId) : null, pensamientos_intrusivos: Number(intrusive), periodo_referencia_dias: Number(period) };
       } else if (tab === "support") {
         endpoint = "/api/therapist/support-network";
-        body = { id_estudiante: Number(studentId), fecha: date, periodo_referencia_dias: Number(period), red_apoyo_activa: supportActive === "true", contactos_activos: Number(contacts), interacciones_sociales: Number(interactions) };
+        body = { id_estudiante: Number(studentId), fecha: date, red_apoyo: supportLevel, red_apoyo_activa: supportLevel !== "Baja", contactos_activos: Number(contacts), interacciones_sociales: Number(interactions) };
       } else {
         endpoint = "/api/sessions";
         body = { id_estudiante: Number(studentId), inicio: new Date(sessionAt + ":00-05:00").toISOString(), modalidad: modality, id_sala: roomId ? Number(roomId) : null };
@@ -136,11 +134,11 @@ export default function TherapistWorkspace() {
           </div>
 
           {(tab === "clinical" || (tab === "session" && modality !== "Virtual")) && <div className="md:col-span-2">
-            <label htmlFor="therapyRoom" className="mb-2 block text-sm font-medium">Sala de terapia {tab === "clinical" ? "(opcional)" : "(obligatoria)"}</label>
-            <select id="therapyRoom" value={roomId} required={tab === "session" && modality !== "Virtual"}
+            <label htmlFor="therapyRoom" className="mb-2 block text-sm font-medium">Sala de terapia {tab === "session" && modality === "Virtual" ? "(opcional)" : "(obligatoria)"}</label>
+            <select id="therapyRoom" value={roomId} required={tab === "clinical" || (tab === "session" && modality !== "Virtual")}
               onChange={(event) => setRoomId(event.target.value)} className="w-full rounded-xl border border-line px-3 py-3">
               <option value="">Selecciona una sala</option>
-              {rooms.filter((room) => tab === "clinical" || room.modalidad === modality)
+              {rooms.filter((room) => modality === "Virtual" ? room.modalidad === "Virtual" : room.modalidad !== "Virtual")
                 .map((room) => <option key={room.id_sala} value={room.id_sala}>{room.nombre_sala} · {room.pabellon || "UNT"} · {room.modalidad}</option>)}
             </select>
           </div>}
@@ -151,25 +149,24 @@ export default function TherapistWorkspace() {
           </div>}
 
           {tab === "clinical" && <>
-            <div><label htmlFor="resilience" className="mb-2 block text-sm font-medium">Índice de resiliencia (0–100)</label><input id="resilience" type="number" min="0" max="100" step="0.01" value={resilience} onChange={(event) => setResilience(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
             <div><label htmlFor="intrusive" className="mb-2 block text-sm font-medium">Frecuencia de pensamientos intrusivos</label><input id="intrusive" type="number" min="0" step="1" value={intrusive} onChange={(event) => setIntrusive(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
             <div><label htmlFor="period" className="mb-2 block text-sm font-medium">Período de referencia (días)</label><input id="period" type="number" min="1" max="365" value={period} onChange={(event) => setPeriod(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
-            <div><label htmlFor="sessions" className="mb-2 block text-sm font-medium">Sesiones acumuladas</label><input id="sessions" type="number" min="0" value={sessionCount} onChange={(event) => setSessionCount(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
+            <p className="md:col-span-2 rounded-xl bg-canvas p-3 text-xs leading-5 text-muted">Esta evaluación registra la frecuencia de pensamientos intrusivos con su período de referencia. El KPI 1 utiliza BRS (6 ítems, escala 1–5) como instrumento separado y no se introduce manualmente en este formulario.</p>
           </>}
 
           {tab === "support" && <>
-            <div><label htmlFor="supportActive" className="mb-2 block text-sm font-medium">¿Red de apoyo activa?</label><select id="supportActive" value={supportActive} onChange={(event) => setSupportActive(event.target.value)} className="w-full rounded-xl border border-line px-3 py-3"><option value="true">Sí</option><option value="false">No</option></select></div>
+            <div><label htmlFor="supportLevel" className="mb-2 block text-sm font-medium">Nivel percibido de apoyo</label><select id="supportLevel" value={supportLevel} onChange={(event) => setSupportLevel(event.target.value)} className="w-full rounded-xl border border-line px-3 py-3"><option>Alta</option><option>Media</option><option>Baja</option></select></div>
             <div><label htmlFor="contacts" className="mb-2 block text-sm font-medium">Contactos activos</label><input id="contacts" type="number" min="0" value={contacts} onChange={(event) => setContacts(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
             <div><label htmlFor="interactions" className="mb-2 block text-sm font-medium">Interacciones en el período</label><input id="interactions" type="number" min="0" value={interactions} onChange={(event) => setInteractions(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
           </>}
 
           {tab === "session" && <>
             <div><label htmlFor="sessionAt" className="mb-2 block text-sm font-medium">Fecha y hora</label><input id="sessionAt" type="datetime-local" value={sessionAt} onChange={(event) => setSessionAt(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
-            <div><label htmlFor="modality" className="mb-2 block text-sm font-medium">Modalidad</label><select id="modality" value={modality} onChange={(event) => { setModality(event.target.value); setRoomId(""); }} className="w-full rounded-xl border border-line px-3 py-3"><option>Presencial</option><option>Virtual</option><option>Mixta</option></select></div>
+            <div><label htmlFor="modality" className="mb-2 block text-sm font-medium">Modalidad</label><select id="modality" value={modality} onChange={(event) => { setModality(event.target.value); setRoomId(""); }} className="w-full rounded-xl border border-line px-3 py-3"><option>Presencial</option><option>Virtual</option></select></div>
           </>}
 
           <div className="md:col-span-2">
-            <button disabled={saving || !students.length} className="rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Guardando..." : tab === "session" ? "Programar sesión" : "Guardar evaluación"}</button>
+            <button disabled={saving || !students.length} className="rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Guardando..." : tab === "session" ? "Programar sesión" : tab === "support" ? "Guardar valoración" : "Guardar evaluación"}</button>
           </div>
         </form>
         {message && <p role="status" className="mt-4 rounded-lg bg-canvas p-3 text-sm text-muted">{message}</p>}
