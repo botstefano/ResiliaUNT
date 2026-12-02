@@ -30,9 +30,9 @@ export type SupabaseApplicationContext = {
 export type ApplicationContext = AzureApplicationContext | SupabaseApplicationContext;
 
 /**
- * Resolves the Azure signed demo session against the live OLTP record on every
+ * Resolves the Azure signed session against the live OLTP record on every
  * request. Cookie claims are never trusted as a substitute for the database:
- * the ID, synthetic code and active flag must still match.
+ * identifier, account code and active status must still match.
  */
 async function getAzureSessionContext(): Promise<AzureApplicationContext | null> {
   if (process.env.AZURE_SQL_APP_ENABLED !== "true") return null;
@@ -79,7 +79,7 @@ async function getAzureSessionContext(): Promise<AzureApplicationContext | null>
         id_estudiante: student.id_estudiante,
         id_terapeuta: null,
         nombre_visible: student.nombre,
-        isDemo: true,
+        isDemo: claims.session_type !== "authenticated",
       },
       isMobileStudent,
       supabase: null,
@@ -119,7 +119,7 @@ async function getAzureSessionContext(): Promise<AzureApplicationContext | null>
         id_estudiante: null,
         id_terapeuta: therapist.id_terapeuta,
         nombre_visible: therapist.nombre,
-        isDemo: true,
+        isDemo: claims.session_type !== "authenticated",
       },
       isMobileStudent,
       supabase: null,
