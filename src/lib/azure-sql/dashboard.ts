@@ -49,7 +49,7 @@ export async function getAzureDashboardSummary(
   const [brs, clinical, goals, network, habits, brsTrend, clinicalTrend] = await Promise.all([
     run<{
       avg_brs: number | string | null; evaluations: number; students: number;
-    }>(\`
+    }>(`
       SELECT
         AVG(CAST(f.puntaje_brs_promedio AS DECIMAL(10,2))) AS avg_brs,
         COUNT_BIG(*) AS evaluations,
@@ -66,10 +66,10 @@ export async function getAzureDashboardSummary(
           WHERE e.codigo_universitario = d.codigo_universitario
             AND e.id_estudiante IN __STUDENT_IDS__
         );
-    \`),
+    `),
     run<{
       reference_days: number; avg_intrusive: number | string | null; evaluations: number;
-    }>(\`
+    }>(`
       SELECT f.periodo_referencia_dias AS reference_days,
              AVG(CAST(f.pensamientos_intrusivos AS DECIMAL(10,2))) AS avg_intrusive,
              COUNT_BIG(*) AS evaluations
@@ -86,10 +86,10 @@ export async function getAzureDashboardSummary(
         )
       GROUP BY f.periodo_referencia_dias
       ORDER BY COUNT_BIG(*) DESC, f.periodo_referencia_dias;
-    \`),
+    `),
     run<{
       completed: number | string | null; pending: number | string | null; records: number;
-    }>(\`
+    }>(`
       SELECT SUM(CAST(f.metas_cumplidas AS DECIMAL(18,2))) AS completed,
              SUM(CAST(f.metas_pendientes AS DECIMAL(18,2))) AS pending,
              COUNT_BIG(*) AS records
@@ -104,10 +104,10 @@ export async function getAzureDashboardSummary(
           WHERE e.codigo_universitario = d.codigo_universitario
             AND e.id_estudiante IN __STUDENT_IDS__
         );
-    \`),
+    `),
     run<{
       avg_interactions: number | string | null; records: number; students: number;
-    }>(\`
+    }>(`
       SELECT AVG(CAST(f.interacciones_sociales AS DECIMAL(10,2))) AS avg_interactions,
              COUNT_BIG(*) AS records,
              COUNT(DISTINCT f.estudiante_key) AS students
@@ -122,8 +122,8 @@ export async function getAzureDashboardSummary(
           WHERE e.codigo_universitario = d.codigo_universitario
             AND e.id_estudiante IN __STUDENT_IDS__
         );
-    \`),
-    run<{ records: number }>(\`
+    `),
+    run<{ records: number }>(`
       SELECT COUNT_BIG(*) AS records
       FROM datamart_resiliencia.fact_registro_habitos AS f
       INNER JOIN datamart_resiliencia.dim_tiempo AS t
@@ -136,8 +136,8 @@ export async function getAzureDashboardSummary(
           WHERE e.codigo_universitario = d.codigo_universitario
             AND e.id_estudiante IN __STUDENT_IDS__
         );
-    \`),
-    run<{ month: string; value: number | string | null }>(\`
+    `),
+    run<{ month: string; value: number | string | null }>(`
       SELECT CONCAT(t.anio, '-', RIGHT(CONCAT('0', t.mes), 2)) AS month,
              AVG(CAST(f.puntaje_brs_promedio AS DECIMAL(10,2))) AS value
       FROM datamart_resiliencia.fact_evaluacion_resiliencia AS f
@@ -152,8 +152,8 @@ export async function getAzureDashboardSummary(
             AND e.id_estudiante IN __STUDENT_IDS__
         )
       GROUP BY t.anio, t.mes;
-    \`),
-    run<{ month: string; value: number | string | null }>(\`
+    `),
+    run<{ month: string; value: number | string | null }>(`
       SELECT CONCAT(t.anio, '-', RIGHT(CONCAT('0', t.mes), 2)) AS month,
              AVG(CAST(f.pensamientos_intrusivos AS DECIMAL(10,2))) AS value
       FROM datamart_resiliencia.fact_evaluacion_clinica AS f
@@ -169,7 +169,7 @@ export async function getAzureDashboardSummary(
             AND e.id_estudiante IN __STUDENT_IDS__
         )
       GROUP BY t.anio, t.mes;
-    \`),
+    `),
   ]);
 
   const brsRow = brs[0];
