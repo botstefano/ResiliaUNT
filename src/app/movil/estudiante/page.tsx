@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Activity, BarChart3, CalendarDays, Target } from "lucide-react";
 import ChatbotWidget from "@/components/chatbot-widget";
 import MobileSignOutButton from "../mobile-sign-out";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ const shortcuts = [
 ];
 
 export default async function StudentMobilePage() {
-  const { user, profile } = await getAuthContext();
+  const { user, profile, backend } = await getApplicationContext();
 
   if (!user) redirect("/movil");
   if (profile?.rol !== "estudiante" || !profile.id_estudiante) redirect("/movil");
@@ -37,7 +37,7 @@ export default async function StudentMobilePage() {
 
         {profile.isDemo && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-            <strong>Perfil sintético de demostración.</strong> La información mostrada es ficticia y se consulta desde Supabase.
+            <strong>Perfil sintético de demostración.</strong> La información mostrada es ficticia y se consulta desde {backend === "azure" ? "Azure SQL" : "Supabase"}.
           </div>
         )}
 
@@ -68,18 +68,20 @@ export default async function StudentMobilePage() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-line bg-white p-4">
+        {backend !== "azure" && <section className="rounded-2xl border border-line bg-white p-4">
           <p className="text-sm font-semibold text-ink">Brújula está disponible</p>
           <p className="mt-1 text-xs leading-5 text-muted">
             Puedes abrir el asistente para resolver dudas sobre el uso de la plataforma y consultar la información autorizada de tu propio perfil.
           </p>
-        </section>
+        </section>}
+
+        {backend === "azure" && <p className="rounded-xl border border-line bg-white p-4 text-xs leading-5 text-muted">El asistente conversacional se habilitará para este backend en una siguiente fase. Los módulos personales siguen disponibles.</p>}
 
         <p className="px-1 text-[11px] leading-5 text-muted">
           ResiliaUNT es una herramienta de seguimiento y apoyo. No realiza diagnósticos ni sustituye la atención profesional. La información que ves corresponde a tu cuenta.
         </p>
       </div>
-      <ChatbotWidget role="estudiante" />
+      {backend !== "azure" && <ChatbotWidget role="estudiante" />}
     </main>
   );
 }
