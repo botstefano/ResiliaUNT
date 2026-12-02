@@ -98,7 +98,14 @@ function compactTherapistContext(context: any, message: string) {
 
   const studentsForAnswer = asksForRoster
     ? roster.slice(0, 20).map((student: any) => ({
-      codigo: student.codigo, nombre: student.nombre, ciclo: student.ciclo, turno: student.turno,
+      codigo: student.codigo,
+      nombre: student.nombre,
+      ciclo: student.ciclo,
+      turno: student.turno,
+      resilienciaBRS: student.resilienciaBRS,
+      fechaBRS: student.fechaBRS,
+      pensamientosIntrusivos7Dias: student.pensamientosIntrusivos7Dias,
+      ultimaEvaluacionIntrusivos: student.ultimaEvaluacionIntrusivos,
     }))
     : mentionedStudents;
 
@@ -130,6 +137,7 @@ function compactTherapistContext(context: any, message: string) {
       tendenciaMensual: Array.isArray(data.tendenciaMensual) ? data.tendenciaMensual.slice(-6) : [],
       habitos: habits,
       metas: data.metas,
+      redApoyo: data.redApoyo,
       registrosHabitos: {
         total: data.registrosHabitos?.total ?? 0,
         completados: data.registrosHabitos?.completados ?? 0,
