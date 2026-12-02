@@ -4,7 +4,7 @@ import SessionsList from "./sessions-list";
 import StudentSessionRequest from "./student-session-request";
 
 export default async function SessionsPage() {
-  const { profile } = await getApplicationContext();
+  const { profile, backend } = await getApplicationContext();
   if (!profile || !["estudiante", "terapeuta"].includes(profile.rol)) redirect("/portal");
 
   return (
