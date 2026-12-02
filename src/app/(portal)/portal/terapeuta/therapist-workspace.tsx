@@ -176,7 +176,11 @@ export default function TherapistWorkspace({ backend = "supabase" }: { backend?:
           </>}
 
           {tab === "session" && <>
-            <div><label htmlFor="sessionAt" className="mb-2 block text-sm font-medium">Fecha y hora</label><input id="sessionAt" type="datetime-local" value={sessionAt} onChange={(event) => setSessionAt(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
+            <div>
+              <label htmlFor="sessionAt" className="mb-2 block text-sm font-medium">Fecha y hora</label>
+              <input id="sessionAt" type="datetime-local" value={sessionAt} onChange={(event) => setSessionAt(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" />
+              <p className="mt-2 text-xs leading-5 text-muted">La cita debe ser futura. Duración prevista: 50 minutos. Se comprueba la disponibilidad del estudiante, terapeuta y sala.</p>
+            </div>
             <div><label htmlFor="modality" className="mb-2 block text-sm font-medium">Modalidad</label><select id="modality" value={modality} onChange={(event) => { setModality(event.target.value); setRoomId(""); }} className="w-full rounded-xl border border-line px-3 py-3"><option>Presencial</option><option>Virtual</option>{!isAzure && <option>Mixta</option>}</select></div>
           </>}
 
