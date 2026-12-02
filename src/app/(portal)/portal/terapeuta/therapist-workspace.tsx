@@ -9,7 +9,8 @@ type Room = { id_sala: number; codigo_sala: string; nombre_sala: string; pabello
 type Session = { id_sesion: number; id_estudiante: number; id_sala: number | null; inicio: string; estado: string; modalidad: string; sala_terapia: { nombre_sala: string; pabellon: string | null } | null };
 type Tab = "clinical" | "support" | "session";
 
-export default function TherapistWorkspace() {
+export default function TherapistWorkspace({ backend = "supabase" }: { backend?: "azure" | "supabase" }) {
+  const isAzure = backend === "azure";
   const [students, setStudents] = useState<Student[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -18,7 +19,9 @@ export default function TherapistWorkspace() {
   const [tab, setTab] = useState<Tab>("clinical");
   const [date, setDate] = useState(todayInPeru());
   const [intrusive, setIntrusive] = useState("0");
-  const [period, setPeriod] = useState("7");
+  const [period, setPeriod] = useState(isAzure ? "7" : "30");
+  const [resilience, setResilience] = useState("50");
+  const [sessionCount, setSessionCount] = useState("0");
   const [supportLevel, setSupportLevel] = useState("Media");
   const [contacts, setContacts] = useState("0");
   const [interactions, setInteractions] = useState("0");
@@ -57,7 +60,14 @@ export default function TherapistWorkspace() {
       let body: Record<string, string | number | boolean | null> = {};
       if (tab === "clinical") {
         endpoint = "/api/therapist/evaluations";
-        body = { id_estudiante: Number(studentId), fecha: date, id_sala: roomId ? Number(roomId) : null, pensamientos_intrusivos: Number(intrusive), periodo_referencia_dias: Number(period) };
+        body = {
+          id_estudiante: Number(studentId),
+          fecha: date,
+          id_sala: roomId ? Number(roomId) : null,
+          pensamientos_intrusivos: Number(intrusive),
+          periodo_referencia_dias: Number(period),
+          ...(isAzure ? {} : { indice_resiliencia: Number(resilience), cantidad_sesiones: Number(sessionCount) }),
+        };
       } else if (tab === "support") {
         endpoint = "/api/therapist/support-network";
         body = { id_estudiante: Number(studentId), fecha: date, red_apoyo: supportLevel, red_apoyo_activa: supportLevel !== "Baja", contactos_activos: Number(contacts), interacciones_sociales: Number(interactions) };
@@ -134,11 +144,11 @@ export default function TherapistWorkspace() {
           </div>
 
           {(tab === "clinical" || (tab === "session" && modality !== "Virtual")) && <div className="md:col-span-2">
-            <label htmlFor="therapyRoom" className="mb-2 block text-sm font-medium">Sala de terapia {tab === "session" && modality === "Virtual" ? "(opcional)" : "(obligatoria)"}</label>
-            <select id="therapyRoom" value={roomId} required={tab === "clinical" || (tab === "session" && modality !== "Virtual")}
+            <label htmlFor="therapyRoom" className="mb-2 block text-sm font-medium">Sala de terapia {tab === "clinical" && !isAzure ? "(opcional)" : tab === "session" && modality === "Virtual" ? "(opcional)" : "(obligatoria)"}</label>
+            <select id="therapyRoom" value={roomId} required={(isAzure && tab === "clinical") || (tab === "session" && modality !== "Virtual")}
               onChange={(event) => setRoomId(event.target.value)} className="w-full rounded-xl border border-line px-3 py-3">
               <option value="">Selecciona una sala</option>
-              {rooms.filter((room) => modality === "Virtual" ? room.modalidad === "Virtual" : room.modalidad !== "Virtual")
+              {isAzure ? rooms.filter((room) => modality === "Virtual" ? room.modalidad === "Virtual" : room.modalidad !== "Virtual") : rooms.filter((room) => room.modalidad === modality)
                 .map((room) => <option key={room.id_sala} value={room.id_sala}>{room.nombre_sala} · {room.pabellon || "UNT"} · {room.modalidad}</option>)}
             </select>
           </div>}
@@ -151,7 +161,9 @@ export default function TherapistWorkspace() {
           {tab === "clinical" && <>
             <div><label htmlFor="intrusive" className="mb-2 block text-sm font-medium">Frecuencia de pensamientos intrusivos</label><input id="intrusive" type="number" min="0" step="1" value={intrusive} onChange={(event) => setIntrusive(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
             <div><label htmlFor="period" className="mb-2 block text-sm font-medium">Período de referencia (días)</label><input id="period" type="number" min="1" max="365" value={period} onChange={(event) => setPeriod(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
-            <p className="md:col-span-2 rounded-xl bg-canvas p-3 text-xs leading-5 text-muted">Esta evaluación registra la frecuencia de pensamientos intrusivos con su período de referencia. El KPI 1 utiliza BRS (6 ítems, escala 1–5) como instrumento separado y no se introduce manualmente en este formulario.</p>
+            {isAzure
+              ? <p className="md:col-span-2 rounded-xl bg-canvas p-3 text-xs leading-5 text-muted">Esta evaluación registra la frecuencia de pensamientos intrusivos con su período de referencia. El KPI 1 utiliza BRS (6 ítems, escala 1–5) como instrumento separado y no se introduce manualmente en este formulario.</p>
+              : <div><label htmlFor="sessions" className="mb-2 block text-sm font-medium">Sesiones acumuladas</label><input id="sessions" type="number" min="0" value={sessionCount} onChange={(event) => setSessionCount(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>}
           </>}
 
           {tab === "support" && <>
@@ -162,7 +174,7 @@ export default function TherapistWorkspace() {
 
           {tab === "session" && <>
             <div><label htmlFor="sessionAt" className="mb-2 block text-sm font-medium">Fecha y hora</label><input id="sessionAt" type="datetime-local" value={sessionAt} onChange={(event) => setSessionAt(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
-            <div><label htmlFor="modality" className="mb-2 block text-sm font-medium">Modalidad</label><select id="modality" value={modality} onChange={(event) => { setModality(event.target.value); setRoomId(""); }} className="w-full rounded-xl border border-line px-3 py-3"><option>Presencial</option><option>Virtual</option></select></div>
+            <div><label htmlFor="modality" className="mb-2 block text-sm font-medium">Modalidad</label><select id="modality" value={modality} onChange={(event) => { setModality(event.target.value); setRoomId(""); }} className="w-full rounded-xl border border-line px-3 py-3"><option>Presencial</option><option>Virtual</option>{!isAzure && <option>Mixta</option>}</select></div>
           </>}
 
           <div className="md:col-span-2">
