@@ -16,7 +16,7 @@ export async function getAzureVisibleStudentIds(
     if (!profile.id_terapeuta) return [];
     const result = await pool.request()
       .input("therapistId", sql.Int, profile.id_terapeuta)
-      .query<{ id_estudiante: number }>(\`
+      .query<{ id_estudiante: number }>(`
         SELECT a.id_estudiante
         FROM oltp_resiliencia.terapeuta_estudiante AS a
         INNER JOIN oltp_resiliencia.estudiante AS e
@@ -27,17 +27,17 @@ export async function getAzureVisibleStudentIds(
           AND (a.fecha_fin IS NULL OR a.fecha_fin >= CONVERT(DATE, SYSUTCDATETIME()))
           AND e.activo = 1
         ORDER BY a.id_estudiante;
-      \`);
+      `);
     return [...new Set(result.recordset.map((row) => Number(row.id_estudiante)))];
   }
 
   if (profile.rol === "administrador") {
-    const result = await pool.request().query<{ id_estudiante: number }>(\`
+    const result = await pool.request().query<{ id_estudiante: number }>(`
       SELECT id_estudiante
       FROM oltp_resiliencia.estudiante
       WHERE activo = 1
       ORDER BY id_estudiante;
-    \`);
+    `);
     return result.recordset.map((row) => Number(row.id_estudiante));
   }
 
@@ -52,7 +52,7 @@ export async function isAzureStudentAssigned(
   const result = await pool.request()
     .input("therapistId", sql.Int, therapistId)
     .input("studentId", sql.Int, studentId)
-    .query<{ allowed: number }>(\`
+    .query<{ allowed: number }>(`
       SELECT TOP (1) 1 AS allowed
       FROM oltp_resiliencia.terapeuta_estudiante AS a
       INNER JOIN oltp_resiliencia.estudiante AS e
@@ -63,7 +63,7 @@ export async function isAzureStudentAssigned(
         AND a.fecha_inicio <= CONVERT(DATE, SYSUTCDATETIME())
         AND (a.fecha_fin IS NULL OR a.fecha_fin >= CONVERT(DATE, SYSUTCDATETIME()))
         AND e.activo = 1;
-    \`);
+    `);
   return result.recordset.length > 0;
 }
 
