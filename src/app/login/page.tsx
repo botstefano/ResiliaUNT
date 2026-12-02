@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import LoginForm from "./login-form";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,8 @@ type LoginSearchParams = { error?: string; next?: string };
 export default async function LoginPage({ searchParams }: { searchParams?: LoginSearchParams }) {
   const mobileStudentEntry = searchParams?.next === "/movil/estudiante";
   const redirectTo = mobileStudentEntry ? "/movil/estudiante" : "/portal";
-  const { user, profile } = await getAuthContext();
+  const app = await getApplicationContext();
+  const { user, profile } = app;
 
   if (user && !mobileStudentEntry) redirect("/portal");
   if (user && mobileStudentEntry && profile?.rol === "estudiante" && profile.id_estudiante) {
@@ -18,6 +19,7 @@ export default async function LoginPage({ searchParams }: { searchParams?: Login
   }
 
   const mobileAccessDenied = Boolean(user && mobileStudentEntry);
+  const azureSqlAuthEnabled = process.env.AZURE_SQL_APP_ENABLED === "true";
 
   return (
     <main className="flex min-h-screen items-center justify-center px-5 py-12">
@@ -55,7 +57,7 @@ export default async function LoginPage({ searchParams }: { searchParams?: Login
               </form>
             </div>
           ) : (
-            <LoginForm redirectTo={redirectTo} />
+            <LoginForm redirectTo={redirectTo} azureSqlAuthEnabled={azureSqlAuthEnabled} />
           )}
           {!mobileStudentEntry && process.env.DEMO_MODE_ENABLED === "true" && (
             <div className="mt-7 rounded-xl border border-line p-4">
