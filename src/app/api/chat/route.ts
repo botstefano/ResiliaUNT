@@ -161,10 +161,16 @@ async function handleStudentCrisis(admin: any, studentId: number) {
 }
 
 async function handleStudentCrisisAzure(pool: Awaited<ReturnType<typeof getAzureSqlPool>>, studentId: number) {
-  const alertCreated = await createAzureStudentAlert(pool, studentId, "prioridad_seguridad");
+  let alertCreated = false;
+  try {
+    alertCreated = await createAzureStudentAlert(pool, studentId, "prioridad_seguridad");
+  } catch (error) {
+    // La orientación al estudiante no debe desaparecer si el almacenamiento de avisos aún no está instalado.
+    console.error("No se pudo registrar el aviso prioritario en Azure SQL:", error);
+  }
   const status = alertCreated
     ? "Se registró un aviso prioritario en el panel profesional. Esto no garantiza una respuesta inmediata, así que busca también apoyo humano ahora."
-    : "No pude registrar el aviso en el sistema. Por favor, busca directamente a una persona adulta de confianza y apoyo presencial.";
+    : "No pude confirmar el registro del aviso en el sistema. Busca directamente a una persona adulta de confianza y apoyo presencial.";
   return {
     kind: "crisis",
     reply: "Por favor, acércate ahora a una persona adulta de confianza o a un servicio de salud cercano. Si necesitas ayuda inmediata, solicita apoyo presencial de emergencia.\n\n" + status,
