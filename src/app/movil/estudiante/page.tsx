@@ -38,7 +38,7 @@ export default async function StudentMobilePage() {
 
         {profile.isDemo && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-            <strong>Perfil sintético de demostración.</strong> La información mostrada es ficticia y se consulta desde {backend === "azure" ? "Azure SQL" : "Supabase"}.
+            <strong>Entorno de datos sintéticos.</strong> Esta cuenta utiliza información ficticia. El portal está desplegado y sus datos se consultan desde {backend === "azure" ? "Azure SQL" : "el backend heredado"}.
           </div>
         )}
 
