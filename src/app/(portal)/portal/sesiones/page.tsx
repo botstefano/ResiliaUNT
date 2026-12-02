@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import SessionsList from "./sessions-list";
 
 export default async function SessionsPage() {
-  const { profile } = await getAuthContext();
+  const { profile } = await getApplicationContext();
   if (!profile || !["estudiante", "terapeuta"].includes(profile.rol)) redirect("/portal");
 
   return (
