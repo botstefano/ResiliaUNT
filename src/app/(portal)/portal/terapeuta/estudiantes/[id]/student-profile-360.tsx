@@ -102,7 +102,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
       <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
         <h2 className="font-semibold">Tendencia de indicadores</h2>
         <p className="mt-1 text-xs text-muted">BRS y pensamientos intrusivos se muestran por separado; los períodos de referencia no se mezclan.</p>
-        <div className="mt-4"><DashboardChart data={trend} /></div>
+        <div className="mt-4"><DashboardChart data={trend} variant={isAzure ? "azure" : "legacy"} /></div>
       </section>
 
       <div className="mt-6 grid gap-5 xl:grid-cols-2">
