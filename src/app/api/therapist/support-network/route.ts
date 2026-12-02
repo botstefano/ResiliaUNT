@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       }
       const result = await pool.request()
         .input("studentId", sql.Int, parsed.data.id_estudiante)
-        .input("date", sql.Date, parsed.data.fecha)
+        .input("date", sql.Date, new Date(parsed.data.fecha + "T12:00:00.000Z"))
         .input("supportLevel", sql.NVarChar(20), parsed.data.red_apoyo)
         .input("contacts", sql.Int, parsed.data.contactos_activos)
         .input("interactions", sql.Int, parsed.data.interacciones_sociales)
