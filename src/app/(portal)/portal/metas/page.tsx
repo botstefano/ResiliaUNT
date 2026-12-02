@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import GoalsManager from "./goals-manager";
 
 export default async function GoalsPage() {
-  const { profile } = await getAuthContext();
+  const { profile } = await getApplicationContext();
   if (profile?.rol !== "estudiante") redirect("/portal");
 
   return (
