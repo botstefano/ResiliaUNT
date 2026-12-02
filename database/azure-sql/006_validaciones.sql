@@ -1,3 +1,6 @@
+USE ResiliaUNT_DB;
+GO
+
 /*
   RESILIAUNT — Suite integral de validación post-ETL
   Script: 006_validaciones.sql
@@ -28,8 +31,7 @@ SELECT N'fact_sesion_terapia',
        (SELECT COUNT_BIG(*) FROM datamart_resiliencia.fact_sesion_terapia)
 UNION ALL
 SELECT N'fact_registro_habitos',
-       (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_diario
-        WHERE id_habito IS NOT NULL AND intensidad IS NOT NULL AND dias_registrados=1),
+       (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_habito),
        (SELECT COUNT_BIG(*) FROM datamart_resiliencia.fact_registro_habitos)
 UNION ALL
 SELECT N'fact_metas',
@@ -357,5 +359,72 @@ FROM etl_resiliencia.ejecucion
 ORDER BY id_ejecucion DESC;
 GO
 
-PRINT N'006_validaciones.sql: validación integral terminada. Revisar que las consultas de anomalías estén vacías y los huérfanos sean cero.';
+
+/* 12. Integridad de la nueva tabla de hábitos.
+   Ambas consultas deben devolver cero filas. */
+SELECT id_estudiante,fecha,id_habito,COUNT_BIG(*) AS duplicados
+FROM oltp_resiliencia.registro_habito
+GROUP BY id_estudiante,fecha,id_habito
+HAVING COUNT_BIG(*)>1;
+GO
+
+/* 13. Agenda futura sintética.
+   Se espera una cita próxima por estudiante sintético activo (200 en esta cohorte).
+   sesiones_historicas_realizadas debe conservar las 2.400 sesiones previas. */
+SELECT
+    (SELECT COUNT_BIG(*)
+     FROM oltp_resiliencia.sesion_terapia s
+     INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+     WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+       AND e.activo=1
+       AND s.estado=N'Programada'
+       AND s.fecha_hora_inicio>SYSUTCDATETIME()) AS sesiones_futuras_programadas,
+    (SELECT COUNT_BIG(DISTINCT s.id_estudiante)
+     FROM oltp_resiliencia.sesion_terapia s
+     INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+     WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+       AND e.activo=1
+       AND s.estado=N'Programada'
+       AND s.fecha_hora_inicio>SYSUTCDATETIME()) AS estudiantes_con_proxima_sesion,
+    (SELECT COUNT_BIG(*)
+     FROM oltp_resiliencia.estudiante e
+     WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+       AND e.activo=1
+       AND NOT EXISTS (
+           SELECT 1
+           FROM oltp_resiliencia.sesion_terapia s
+           WHERE s.id_estudiante=e.id_estudiante
+             AND s.estado=N'Programada'
+             AND s.fecha_hora_inicio>SYSUTCDATETIME()
+       )) AS estudiantes_sin_proxima_sesion,
+    (SELECT COUNT_BIG(*)
+     FROM oltp_resiliencia.sesion_terapia s
+     INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+     WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+       AND s.estado=N'Realizada') AS sesiones_historicas_realizadas;
+GO
+
+/* Los solapamientos de sesiones Programada por estudiante, terapeuta o sala
+   deben devolver cero filas. */
+SELECT
+    a.id_sesion AS sesion_a,
+    b.id_sesion AS sesion_b,
+    a.id_estudiante,
+    a.id_terapeuta,
+    a.id_sala
+FROM oltp_resiliencia.sesion_terapia a
+INNER JOIN oltp_resiliencia.sesion_terapia b
+    ON a.id_sesion<b.id_sesion
+   AND a.estado=N'Programada'
+   AND b.estado=N'Programada'
+   AND a.fecha_hora_inicio<ISNULL(b.fecha_hora_fin,DATEADD(MINUTE,50,b.fecha_hora_inicio))
+   AND ISNULL(a.fecha_hora_fin,DATEADD(MINUTE,50,a.fecha_hora_inicio))>b.fecha_hora_inicio
+   AND (
+       a.id_estudiante=b.id_estudiante
+       OR a.id_terapeuta=b.id_terapeuta
+       OR a.id_sala=b.id_sala
+   );
+GO
+
+PRINT N'006_validaciones.sql: validación integral terminada. Revisar conteos por hecho, anomalías vacías, cobertura de agenda y solapamientos.';
 GO
