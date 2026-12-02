@@ -74,7 +74,7 @@ export default async function LoginPage({ searchParams }: { searchParams?: Login
             </div>
           ) : (
             <p className="mt-4 text-right text-xs text-muted">
-              Para restablecer una contraseña sintética, solicita al administrador una nueva credencial.
+              El restablecimiento automático no está habilitado. Contacta al administrador para gestionar una nueva credencial.
             </p>
           )}
           <p className="mt-8 rounded-xl bg-canvas p-4 text-xs leading-5 text-muted">
