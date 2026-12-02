@@ -111,7 +111,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
           <h2 className="font-semibold">Metas personales</h2>
           <div className="mt-4 space-y-3">
             {data.goals.length ? data.goals.map((goal) => <article key={goal.id_meta} className="rounded-xl border border-line p-3">
-              <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-brand-700">{goal.categoria}</p><p className="mt-1 text-sm">{goal.descripcion}</p><p className="mt-1 text-xs text-muted">Estado observado: {goal.fecha_estado || "—"}</p></div>
+              <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-brand-700">{goal.categoria}</p><p className="mt-1 text-sm">{goal.descripcion}</p><p className="mt-1 text-xs text-muted">Estado observado: {goal.fecha_estado ? formatSqlDateOnly(goal.fecha_estado) : "—"}</p></div>
                 <span className={"shrink-0 rounded-full px-2.5 py-1 text-xs " + (goal.ultimo_estado === "Cumplida" ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-700")}>{goal.ultimo_estado}</span></div>
             </article>) : <p className="text-sm text-muted">Sin metas activas.</p>}
           </div>
