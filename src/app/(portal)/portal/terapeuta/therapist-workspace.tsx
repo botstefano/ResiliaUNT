@@ -161,6 +161,7 @@ export default function TherapistWorkspace({ backend = "supabase" }: { backend?:
           </div>}
 
           {tab === "clinical" && <>
+            {!isAzure && <div><label htmlFor="resilience" className="mb-2 block text-sm font-medium">Índice de resiliencia (0–100)</label><input id="resilience" type="number" min="0" max="100" step="0.01" value={resilience} onChange={(event) => setResilience(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>}
             <div><label htmlFor="intrusive" className="mb-2 block text-sm font-medium">Frecuencia de pensamientos intrusivos</label><input id="intrusive" type="number" min="0" step="1" value={intrusive} onChange={(event) => setIntrusive(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
             <div><label htmlFor="period" className="mb-2 block text-sm font-medium">Período de referencia (días)</label><input id="period" type="number" min="1" max="365" value={period} onChange={(event) => setPeriod(event.target.value)} required className="w-full rounded-xl border border-line px-3 py-3" /></div>
             {isAzure
