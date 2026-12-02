@@ -1,9 +1,118 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
+import { getAzureSqlPool } from "@/lib/azure-sql/client";
+import { isAzureStudentAssigned } from "@/lib/azure-sql/access";
+import sql from "mssql";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
+  const app = await getApplicationContext();
+  if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+  if (app.backend === "azure") {
+    if (!["terapeuta", "administrador"].includes(app.profile.rol)) {
+      return NextResponse.json({ error: "Acceso exclusivo para terapeuta o administrador." }, { status: 403 });
+    }
+    const studentId = Number(params.id);
+    if (!Number.isSafeInteger(studentId) || studentId <= 0) {
+      return NextResponse.json({ error: "Identificador de estudiante inválido." }, { status: 400 });
+    }
+    try {
+      const pool = await getAzureSqlPool();
+      if (app.profile.rol === "terapeuta") {
+        if (!app.profile.id_terapeuta) return NextResponse.json({ error: "Perfil profesional incompleto." }, { status: 403 });
+        const assigned = await isAzureStudentAssigned(pool, app.profile.id_terapeuta, studentId);
+        if (!assigned) return NextResponse.json({ error: "No tienes acceso al estudiante solicitado." }, { status: 403 });
+      }
+
+      const studentResult = await pool.request()
+        .input("studentId", sql.Int, studentId)
+        .query<{
+          id_estudiante: number; codigo_universitario: string; nombre_visible: string;
+          ciclo_academico: number | null; turno: string | null;
+        }>(`
+          SELECT id_estudiante, codigo_universitario, nombre AS nombre_visible,
+                 ciclo_academico, turno
+          FROM oltp_resiliencia.estudiante
+          WHERE id_estudiante = @studentId AND activo = 1;
+        `);
+      const student = studentResult.recordset[0];
+      if (!student) return NextResponse.json({ error: "No se encontró el estudiante o no tienes acceso." }, { status: 404 });
+
+      const makeRequest = () => pool.request().input("studentId", sql.Int, studentId);
+      const [clinical, brs, habits, goals, networks, sessions] = await Promise.all([
+        makeRequest().query(`
+          SELECT TOP (24) fecha, pensamientos_intrusivos, periodo_referencia_dias
+          FROM oltp_resiliencia.evaluacion_clinica
+          WHERE id_estudiante = @studentId
+          ORDER BY fecha DESC, id_evaluacion DESC;
+        `),
+        makeRequest().query(`
+          SELECT TOP (24) fecha, puntaje_brs_promedio
+          FROM oltp_resiliencia.evaluacion_resiliencia
+          WHERE id_estudiante = @studentId
+            AND estado_evaluacion IN (N'Completa', N'Validada')
+            AND consentimiento_registrado = 1
+            AND puntaje_brs_promedio IS NOT NULL
+          ORDER BY fecha DESC, id_evaluacion_brs DESC;
+        `),
+        makeRequest().query(`
+          SELECT TOP (60) r.fecha, h.nombre AS nombre_habito,
+                 r.intensidad, r.habito_completado AS completado
+          FROM oltp_resiliencia.registro_diario AS r
+          INNER JOIN oltp_resiliencia.habito AS h ON h.id_habito = r.id_habito
+          WHERE r.id_estudiante = @studentId
+          ORDER BY r.fecha DESC, r.id_registro DESC;
+        `),
+        makeRequest().query(`
+          SELECT m.id_meta, m.categoria, m.descripcion, m.fecha_objetivo,
+                 latest.estado AS ultimo_estado, latest.fecha AS fecha_estado
+          FROM oltp_resiliencia.meta_personal AS m
+          OUTER APPLY (
+            SELECT TOP (1) rm.estado, rm.fecha
+            FROM oltp_resiliencia.registro_meta AS rm
+            WHERE rm.id_meta = m.id_meta
+            ORDER BY rm.fecha DESC, rm.id_registro_meta DESC
+          ) AS latest
+          WHERE m.id_estudiante = @studentId AND m.activa = 1
+          ORDER BY m.fecha_creacion DESC, m.id_meta DESC;
+        `),
+        makeRequest().query(`
+          SELECT TOP (24) fecha, red_apoyo AS nivel_apoyo,
+                 contactos_activos, interacciones_sociales
+          FROM oltp_resiliencia.registro_diario
+          WHERE id_estudiante = @studentId AND red_apoyo IS NOT NULL
+          ORDER BY fecha DESC, id_registro DESC;
+        `),
+        makeRequest().query(`
+          SELECT TOP (20) s.fecha_hora_inicio AS inicio, s.estado,
+                 CASE WHEN room.modalidad = N'Virtual' THEN N'Virtual' ELSE N'Presencial' END AS modalidad
+          FROM oltp_resiliencia.sesion_terapia AS s
+          INNER JOIN oltp_resiliencia.sala_terapia AS room ON room.id_sala = s.id_sala
+          WHERE s.id_estudiante = @studentId
+          ORDER BY s.fecha_hora_inicio DESC;
+        `),
+      ]);
+
+      return NextResponse.json({
+        student,
+        evaluations: clinical.recordset,
+        brs: brs.recordset,
+        habits: habits.recordset,
+        goals: goals.recordset.map((goal) => ({
+          ...goal,
+          ultimo_estado: goal.ultimo_estado ?? "Pendiente",
+        })),
+        networks: networks.recordset,
+        sessions: sessions.recordset,
+      }, { headers: { "Cache-Control": "no-store, private" } });
+    } catch (error) {
+      console.error("Error cargando Perfil 360 desde Azure SQL:", error);
+      return NextResponse.json({ error: "No se pudo recuperar el historial del estudiante." }, { status: 503 });
+    }
+  }
+
   const { supabase, user, profile } = await getAuthContext();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (!profile || !["terapeuta", "administrador"].includes(profile.rol)) {
