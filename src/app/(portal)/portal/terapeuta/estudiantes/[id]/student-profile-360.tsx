@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MetricCard from "@/components/metric-card";
 import DashboardChart from "@/components/dashboard-chart";
+import { formatSqlDateOnly, formatSqlDateTimePeru } from "@/lib/dates";
 
 type ProfileData = {
   student: { id_estudiante: number; codigo_universitario: string; nombre_visible: string; ciclo_academico: number | null; turno: string | null };
@@ -96,7 +97,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
         <MetricCard label={isAzure ? "BRS promedio (1–5)" : "Índice de resiliencia"} value={fmt(brsAverage)} note={isAzure ? (data.brs?.length ?? 0) + " mediciones BRS completadas" : data.evaluations.length + " evaluaciones registradas"} />
         <MetricCard label="Pensamientos intrusivos" value={fmt(intrusiveAverage)} note={isAzure ? "Promedio con referencia de 7 días" : "Frecuencia normalizada a 30 días"} accent="bg-amber-500" />
         <MetricCard label="Metas personales cumplidas" value={fmt(goalPct, "%")} note={data.goals.length + " metas activas, último estado observado"} accent="bg-indigo-500" />
-        <MetricCard label="Nivel percibido de apoyo" value={latestNetwork ? (latestNetwork.nivel_apoyo ?? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa")) : "—"} note={latestNetwork ? "Último registro: " + latestNetwork.fecha : "Sin valoraciones registradas"} accent="bg-sky-500" />
+        <MetricCard label="Nivel percibido de apoyo" value={latestNetwork ? (latestNetwork.nivel_apoyo ?? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa")) : "—"} note={latestNetwork ? "Último registro: " + formatSqlDateOnly(latestNetwork.fecha) : "Sin valoraciones registradas"} accent="bg-sky-500" />
       </section>
 
       <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
@@ -110,7 +111,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
           <h2 className="font-semibold">Metas personales</h2>
           <div className="mt-4 space-y-3">
             {data.goals.length ? data.goals.map((goal) => <article key={goal.id_meta} className="rounded-xl border border-line p-3">
-              <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-brand-700">{goal.categoria}</p><p className="mt-1 text-sm">{goal.descripcion}</p><p className="mt-1 text-xs text-muted">Estado observado: {goal.fecha_estado || "—"}</p></div>
+              <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-brand-700">{goal.categoria}</p><p className="mt-1 text-sm">{goal.descripcion}</p><p className="mt-1 text-xs text-muted">Estado observado: {goal.fecha_estado ? formatSqlDateOnly(goal.fecha_estado) : "—"}</p></div>
                 <span className={"shrink-0 rounded-full px-2.5 py-1 text-xs " + (goal.ultimo_estado === "Cumplida" ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-700")}>{goal.ultimo_estado}</span></div>
             </article>) : <p className="text-sm text-muted">Sin metas activas.</p>}
           </div>
@@ -119,7 +120,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
           <h2 className="font-semibold">Red de apoyo · historial</h2>
           <div className="mt-4 space-y-3">
             {data.networks.length ? data.networks.map((network) => <article key={network.fecha} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3">
-              <div><p className="text-sm font-medium">{network.fecha}</p><p className="mt-1 text-xs text-muted">{network.contactos_activos} contactos · {network.interacciones_sociales} interacciones</p></div>
+              <div><p className="text-sm font-medium">{formatSqlDateOnly(network.fecha)}</p><p className="mt-1 text-xs text-muted">{network.contactos_activos} contactos · {network.interacciones_sociales} interacciones</p></div>
               <span className={"rounded-full px-2.5 py-1 text-xs " + (isAzure ? "bg-canvas text-muted" : network.red_apoyo_activa ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-700")}>{isAzure ? "Nivel: " + (network.nivel_apoyo ?? "Sin dato") : network.red_apoyo_activa ? "Activa" : "No activa"}</span>
             </article>) : <p className="text-sm text-muted">Sin valoraciones registradas.</p>}
           </div>
@@ -131,7 +132,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-sm">
             <thead><tr className="border-b border-line text-xs text-muted"><th className="pb-3 pr-4 font-medium">Fecha</th><th className="pb-3 pr-4 font-medium">Hábito</th><th className="pb-3 pr-4 font-medium">Intensidad</th><th className="pb-3 font-medium">Estado</th></tr></thead>
-            <tbody>{data.habits.map((habit, index) => <tr key={habit.fecha + habit.nombre_habito + index} className="border-b border-line last:border-0"><td className="py-3 pr-4">{habit.fecha}</td><td className="py-3 pr-4">{habit.nombre_habito}</td><td className="py-3 pr-4">{habit.intensidad}</td><td className="py-3">{habit.completado ? "Completado" : "Pendiente"}</td></tr>)}</tbody>
+            <tbody>{data.habits.map((habit, index) => <tr key={habit.fecha + habit.nombre_habito + index} className="border-b border-line last:border-0"><td className="py-3 pr-4">{formatSqlDateOnly(habit.fecha)}</td><td className="py-3 pr-4">{habit.nombre_habito}</td><td className="py-3 pr-4">{habit.intensidad}</td><td className="py-3">{habit.completado ? "Completado" : "Pendiente"}</td></tr>)}</tbody>
           </table>
           {!data.habits.length && <p className="text-sm text-muted">Sin hábitos registrados.</p>}
         </div>
@@ -141,7 +142,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
         <h2 className="font-semibold">Sesiones</h2>
         <div className="mt-4 space-y-2">
           {data.sessions.length ? data.sessions.map((session, index) => <div key={session.inicio + index} className="flex flex-wrap justify-between gap-2 border-b border-line py-3 last:border-0">
-            <span className="text-sm">{new Date(session.inicio).toLocaleString("es-PE", { dateStyle: "medium", timeStyle: "short" })}</span>
+            <span className="text-sm">{formatSqlDateTimePeru(session.inicio)}</span>
             <span className="text-xs text-muted">{session.modalidad} · {session.estado}</span>
           </div>) : <p className="text-sm text-muted">Sin sesiones registradas.</p>}
         </div>

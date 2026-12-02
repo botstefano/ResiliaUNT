@@ -34,8 +34,13 @@ BEGIN TRY
         DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1));
     DECLARE @MesInicio DATE = DATEADD(MONTH, -11, @MesFin);
 
-    DECLARE @Nombres TABLE (nombre NVARCHAR(40) NOT NULL);
-    DECLARE @Apellidos TABLE (apellido NVARCHAR(50) NOT NULL);
+    /*
+      Los índices se asignan por número de estudiante, no mediante subconsultas
+      TOP (1) sin correlación. Así cada perfil obtiene una combinación estable
+      y variada de nombres y apellidos en todas las ejecuciones.
+    */
+    DECLARE @Nombres TABLE (nombre_id INT IDENTITY(1,1) PRIMARY KEY, nombre NVARCHAR(40) NOT NULL);
+    DECLARE @Apellidos TABLE (apellido_id INT IDENTITY(1,1) PRIMARY KEY, apellido NVARCHAR(50) NOT NULL);
 
     INSERT INTO @Nombres(nombre) VALUES
         (N'Ana'),(N'María'),(N'Lucía'),(N'Valeria'),(N'Carlos'),(N'Juan'),
@@ -46,6 +51,9 @@ BEGIN TRY
         (N'García'),(N'Rodríguez'),(N'Mendoza'),(N'Flores'),(N'Pérez'),
         (N'Torres'),(N'Ramírez'),(N'Vargas'),(N'Rojas'),(N'Castillo'),
         (N'Ruiz'),(N'Morales'),(N'Vásquez'),(N'Chávez'),(N'Fernández');
+
+    DECLARE @CantidadNombres INT = (SELECT COUNT(*) FROM @Nombres);
+    DECLARE @CantidadApellidos INT = (SELECT COUNT(*) FROM @Apellidos);
 
     /* Catálogos sintéticos */
     INSERT INTO oltp_resiliencia.terapeuta
@@ -117,9 +125,12 @@ BEGIN TRY
         @MesInicio,
         1
     FROM Numeros n
-    CROSS APPLY (SELECT TOP (1) nombre FROM @Nombres ORDER BY NEWID()) nm
-    CROSS APPLY (SELECT TOP (1) apellido FROM @Apellidos ORDER BY NEWID()) ap1
-    CROSS APPLY (SELECT TOP (1) apellido FROM @Apellidos ORDER BY NEWID()) ap2;
+    INNER JOIN @Nombres nm
+        ON nm.nombre_id = ((n.n - 1) % @CantidadNombres) + 1
+    INNER JOIN @Apellidos ap1
+        ON ap1.apellido_id = (((n.n - 1) / @CantidadNombres) % @CantidadApellidos) + 1
+    INNER JOIN @Apellidos ap2
+        ON ap2.apellido_id = ((n.n * 7 - 1) % @CantidadApellidos) + 1;
 
     /* Instrumentos identificados como sintéticos para impedir confusión con versiones aprobadas. */
     DECLARE @IdBRS INT = (
@@ -134,11 +145,40 @@ BEGIN TRY
     IF @IdBRS IS NULL OR @IdPTGI IS NULL
         THROW 51002, 'No se encontraron los instrumentos sintéticos. Revise 001_oltp.sql.', 1;
 
-    /* 12 meses completos: una evaluación clínica por estudiante y mes. */
+    /* 12 meses completos: una evaluación clínica por estudiante y mes.
+       Cada evaluación queda vinculada al terapeuta asignado al estudiante. */
     ;WITH Meses AS (
-        SELECT TOP (12)
-            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
-        FROM sys.all_objects
+        SELECT
+            DATEADD(MONTH,n.numero-1,@MesInicio) AS mes,
+            n.numero AS mes_numero
+        FROM (
+            SELECT TOP (12) ROW_NUMBER() OVER (ORDER BY object_id) AS numero
+            FROM sys.all_objects
+            ORDER BY object_id
+        ) n
+    ),
+    Terapeutas AS (
+        SELECT
+            id_terapeuta,
+            ROW_NUMBER() OVER (ORDER BY id_terapeuta) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.terapeuta
+        WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1
+    ),
+    Salas AS (
+        SELECT
+            id_sala,
+            ROW_NUMBER() OVER (ORDER BY id_sala) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.sala_terapia
+        WHERE codigo_sala LIKE 'SYN-SAL-%'
+    ),
+    Estudiantes AS (
+        SELECT
+            id_estudiante,
+            ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS numero
+        FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
     )
     INSERT INTO oltp_resiliencia.evaluacion_clinica
         (id_estudiante,id_terapeuta,id_sala,fecha,pensamientos_intrusivos,periodo_referencia_dias)
@@ -149,17 +189,46 @@ BEGIN TRY
         DATEADD(DAY,14,m.mes),
         CAST((ABS(CHECKSUM(NEWID())) % 801) / 100.0 AS DECIMAL(6,2)),
         7
-    FROM oltp_resiliencia.estudiante e
+    FROM Estudiantes e
     CROSS JOIN Meses m
-    CROSS APPLY (SELECT TOP (1) id_terapeuta FROM oltp_resiliencia.terapeuta ORDER BY NEWID()) t
-    CROSS APPLY (SELECT TOP (1) id_sala FROM oltp_resiliencia.sala_terapia ORDER BY NEWID()) s
-    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+    INNER JOIN Terapeutas t ON t.numero=((e.numero-1)%t.total)+1
+    INNER JOIN Salas s ON s.numero=((e.numero+m.mes_numero-2)%s.total)+1;
 
-    /* Una sesión realizada por estudiante y mes. */
+    /* Una sesión realizada por estudiante y mes. DATETIME2 se almacena en UTC:
+       14:00Z equivale a las 09:00 en America/Lima. El terapeuta corresponde
+       a la asignación profesional del estudiante. */
     ;WITH Meses AS (
-        SELECT TOP (12)
-            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
-        FROM sys.all_objects
+        SELECT
+            DATEADD(MONTH,n.numero-1,@MesInicio) AS mes,
+            n.numero AS mes_numero
+        FROM (
+            SELECT TOP (12) ROW_NUMBER() OVER (ORDER BY object_id) AS numero
+            FROM sys.all_objects
+            ORDER BY object_id
+        ) n
+    ),
+    Terapeutas AS (
+        SELECT
+            id_terapeuta,
+            ROW_NUMBER() OVER (ORDER BY id_terapeuta) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.terapeuta
+        WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1
+    ),
+    Salas AS (
+        SELECT
+            id_sala,
+            ROW_NUMBER() OVER (ORDER BY id_sala) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.sala_terapia
+        WHERE codigo_sala LIKE 'SYN-SAL-%'
+    ),
+    Estudiantes AS (
+        SELECT
+            id_estudiante,
+            ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS numero
+        FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
     )
     INSERT INTO oltp_resiliencia.sesion_terapia
         (id_estudiante,id_terapeuta,id_sala,fecha_hora_inicio,fecha_hora_fin,estado,observacion_operativa)
@@ -167,15 +236,14 @@ BEGIN TRY
         e.id_estudiante,
         t.id_terapeuta,
         s.id_sala,
-        DATEADD(HOUR, 9, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0))),
-        DATEADD(MINUTE, 50, DATEADD(HOUR, 9, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0)))),
+        DATEADD(HOUR,14,CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0))),
+        DATEADD(MINUTE,50,DATEADD(HOUR,14,CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0)))),
         N'Realizada',
         N'Registro sintético para pruebas del sistema'
-    FROM oltp_resiliencia.estudiante e
+    FROM Estudiantes e
     CROSS JOIN Meses m
-    CROSS APPLY (SELECT TOP (1) id_terapeuta FROM oltp_resiliencia.terapeuta ORDER BY NEWID()) t
-    CROSS APPLY (SELECT TOP (1) id_sala FROM oltp_resiliencia.sala_terapia ORDER BY NEWID()) s
-    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+    INNER JOIN Terapeutas t ON t.numero=((e.numero-1)%t.total)+1
+    INNER JOIN Salas s ON s.numero=((e.numero+m.mes_numero-2)%s.total)+1;
 
     /* Entre 5 y 15 registros diarios por estudiante/mes.
        Cada fila representa un hábito por estudiante y fecha (dias_registrados = 1). */
@@ -226,14 +294,30 @@ BEGIN TRY
         INNER JOIN Dias d
             ON d.fecha >= em.mes
            AND d.fecha < DATEADD(MONTH,1,em.mes)
+    ),
+    RegistrosSeleccionados AS (
+        SELECT
+            c.id_estudiante,
+            c.fecha,
+            ROW_NUMBER() OVER (ORDER BY c.id_estudiante,c.fecha) AS registro_orden
+        FROM Candidatos c
+        WHERE c.rn <= c.cantidad
+    ),
+    HabitosNumerados AS (
+        SELECT
+            h.id_habito,
+            ROW_NUMBER() OVER (ORDER BY h.codigo_habito) AS habito_orden,
+            COUNT(*) OVER () AS total_habitos
+        FROM oltp_resiliencia.habito h
+        WHERE h.codigo_habito LIKE 'SYN-HAB-%' AND h.activo=1
     )
     INSERT INTO oltp_resiliencia.registro_diario
         (id_estudiante,fecha,id_habito,intensidad,red_apoyo,dias_registrados,interacciones_sociales)
     OUTPUT inserted.id_registro,inserted.id_estudiante,inserted.fecha
         INTO #RegistrosSeed(id_registro,id_estudiante,fecha)
     SELECT
-        c.id_estudiante,
-        c.fecha,
+        r.id_estudiante,
+        r.fecha,
         h.id_habito,
         CASE ABS(CHECKSUM(NEWID()) % 3)
             WHEN 0 THEN N'Alta'
@@ -246,10 +330,10 @@ BEGIN TRY
             ELSE N'Baja'
         END,
         1,
-        ABS(CHECKSUM(NEWID()) % 9)
-    FROM Candidatos c
-    CROSS APPLY (SELECT TOP (1) id_habito FROM oltp_resiliencia.habito ORDER BY NEWID()) h
-    WHERE c.rn <= c.cantidad;
+        ABS(CONVERT(BIGINT,CHECKSUM(NEWID())) % 9)
+    FROM RegistrosSeleccionados r
+    INNER JOIN HabitosNumerados h
+        ON h.habito_orden = ((r.registro_orden - 1) % h.total_habitos) + 1;
 
     /* Una categoría de meta por cada registro diario; conteos no negativos. */
     INSERT INTO oltp_resiliencia.registro_meta_diaria
@@ -336,7 +420,21 @@ BEGIN TRY
         NULL,
         N'Completa'
     FROM oltp_resiliencia.estudiante e
-    CROSS APPLY (SELECT TOP (1) id_terapeuta FROM oltp_resiliencia.terapeuta ORDER BY NEWID()) t
+    INNER JOIN (
+        SELECT
+            id_estudiante,
+            ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS numero
+        FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
+    ) orden ON orden.id_estudiante=e.id_estudiante
+    INNER JOIN (
+        SELECT
+            id_terapeuta,
+            ROW_NUMBER() OVER (ORDER BY id_terapeuta) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.terapeuta
+        WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1
+    ) t ON t.numero=((orden.numero-1)%t.total)+1
     WHERE e.codigo_universitario LIKE 'SYN-2026-%'
       AND RIGHT(e.codigo_universitario,1) IN ('1','2','3');
 
@@ -371,6 +469,15 @@ BEGIN TRY
 
     IF (SELECT COUNT_BIG(*) FROM #EstudianteMes)<>2400
         THROW 51011, 'Control de carga: se esperaban 2.400 combinaciones estudiante-mes.', 1;
+
+    IF (SELECT COUNT(DISTINCT nombre) FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%')<>200
+        THROW 51013, 'Control de carga: los 200 estudiantes deben tener nombres sintéticos distintos.', 1;
+
+    IF (SELECT COUNT(DISTINCT r.id_habito)
+        FROM oltp_resiliencia.registro_diario r
+        INNER JOIN #RegistrosSeed seed ON seed.id_registro=r.id_registro)<>3
+        THROW 51014, 'Control de carga: deben aparecer los tres hábitos sintéticos.', 1;
 
     IF EXISTS (
         SELECT em.id_estudiante,em.mes,em.cantidad,COUNT(r.id_registro) AS registros

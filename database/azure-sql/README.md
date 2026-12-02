@@ -20,13 +20,17 @@ Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en `master`, con SSMS, Az
 |---:|---|---|
 | 1 | `001_oltp.sql` | Esquema operacional 3FN en `oltp_resiliencia` |
 | 2 | `002_datamart.sql` | 9 dimensiones y 7 tablas de hechos en `datamart_resiliencia` |
-| 3 | `003_seed_sintetico.sql` | 200 estudiantes, 3 terapeutas, 3 salas, hábitos y eventos sintéticos |
+| 3 | `003_seed_sintetico.sql` | 200 estudiantes, 3 terapeutas, 3 salas, tres hábitos y eventos sintéticos variados |
 | 4 | `004_etl_resiliencia.sql` | Auditoría ETL, cálculo de BRS/PTGI y procedimiento de carga con MERGE/SCD2 |
 | 5 | `005_vistas_analiticas.sql` | KPIs y vistas lógicas para reportes |
 | 6 | `006_validaciones.sql` | Conteos, completitud psicométrica, integridad y KPI |
 | 7 | `007_seguridad_api.sql` | Roles SQL de mínimo privilegio, vistas sin hashes y permisos de ETL |
+| 8 | `008_app_backend.sql` | Asignaciones profesionales, metas personales y extensión operativa del OLTP |
+| 9 | `009_reparacion_calidad_sinteticos.sql` | Reparación de una cohorte generada con la semilla anterior; alinea registros y refresca DataMart |
 
 Los archivos contienen instrucciones `GO`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
+
+**Instalación actual:** los scripts `008_app_backend.sql` y `009_reparacion_calidad_sinteticos.sql` se ejecutan después de los siete scripts base. En una base ya instalada con la semilla anterior, ejecutar `009` una sola vez para reparar nombres repetidos, hábitos, contactos, metas, salas, asignación de terapeuta en eventos y fechas de sesión. El script preserva contraseñas, correos, códigos y filas de asignación.
 
 **Carga del DataMart:** después de instalar `004_etl_resiliencia.sql` y `005_vistas_analiticas.sql`, ejecutar una vez:
 
@@ -34,11 +38,11 @@ Los archivos contienen instrucciones `GO`; no deben pegarse como una sola instru
 EXEC etl_resiliencia.usp_cargar_datamart_resiliencia;
 ```
 
-Luego ejecutar `006_validaciones.sql` y `007_seguridad_api.sql`. El procedimiento ETL reconstruye las siete tablas de hechos dentro de una transacción; no vuelve a generar ni duplicar la carga OLTP sintética.
+Luego ejecutar `006_validaciones.sql`, `007_seguridad_api.sql` y `008_app_backend.sql`. Para una cohorte creada antes de corregir la semilla, ejecutar después `009_reparacion_calidad_sinteticos.sql`; este último invoca el ETL una vez para actualizar las siete tablas de hechos. El ETL no vuelve a generar ni duplica la carga OLTP sintética.
 
 ## Qué crea la carga sintética
 
-El generador usa un horizonte de 12 meses completos y aborta la transacción si no se cumplen los controles de cohorte (200 estudiantes, 2.400 combinaciones estudiante-mes y entre 5 y 15 registros por mes):
+El generador usa un horizonte de 12 meses completos, crea combinaciones variadas y reproducibles de nombres, reparte los hábitos y vincula evaluaciones y sesiones con el terapeuta asignado. Aborta la transacción si no se cumplen los controles de cohorte (200 estudiantes, 2.400 combinaciones estudiante-mes y entre 5 y 15 registros por mes):
 - 200 estudiantes con nombres ficticios y correos terminados en `.invalid`.
 - 3 terapeutas ficticios.
 - 3 salas: Individual, Grupal y Virtual.
@@ -53,7 +57,9 @@ Los ítems BRS/PTGI son valores generados aleatoriamente para probar cálculo, v
 
 ## Credenciales sintéticas y usuario de aplicación
 
-El generador no inserta contraseñas ni hashes. El informe establece que el backend genera las contraseñas de prueba, calcula bcrypt y conserva únicamente `password_hash`. Esta etapa de aprovisionamiento de cuentas debe implementarse en el backend y probarse antes de migrar la autenticación.
+El generador no inserta contraseñas ni hashes. El backend aprovisiona contraseñas únicas de prueba, calcula hashes `scrypt` y conserva únicamente `password_hash`. Las contraseñas iniciales se entregan mediante un CSV local privado, nunca en GitHub ni en el chat.
+
+Cuando se ejecuta `009_reparacion_calidad_sinteticos.sql`, los nombres del OLTP cambian para corregir la cohorte. Para mantener actualizados los nombres de presentación del CSV sin alterar las contraseñas, existe `scripts/refresh-synthetic-credential-names.mjs`: recibe la ruta del CSV privado, consulta las vistas de cuentas mediante `resilia_api`, valida las 203 identidades y actualiza únicamente la columna `nombre`. Cierra Excel u otro programa que tenga abierto el CSV antes de ejecutar la utilidad. No imprime el contenido ni regenera contraseñas.
 
 El archivo `007_seguridad_api.sql` crea los roles `resilia_api_role` y `resilia_etl_role`, además de vistas administrativas que no muestran hashes y procedimientos para crear/actualizar perfiles sin dar acceso directo a las columnas restringidas. Después de ejecutar ese script, debe crearse el usuario contenido `resilia_api` con una contraseña privada y agregarse a `resilia_api_role`. No se debe utilizar `resilia_admin` como usuario permanente de la aplicación. Los secretos no se guardan en GitHub ni se comparten por chat.
 
@@ -79,6 +85,6 @@ El procedimiento `etl_resiliencia.usp_cargar_datamart_resiliencia` realiza una r
 - No ejecutar el generador sintético en datos reales.
 - No compartir la contraseña administrativa de Azure SQL en chats, repositorios o archivos.
 - No agregar valores secretos a GitHub. Las cadenas de conexión deben permanecer en variables privadas del backend.
-- Los scripts todavía no migran las rutas existentes de Next.js ni reemplazan Supabase Auth.
+- Las rutas de aplicación incorporan autenticación Azure SQL para perfiles sintéticos, manteniendo el modo Supabase como alternativa de transición.
 - Los permisos SQL no sustituyen la autorización por rol y estudiante en el backend. Antes de usar datos no sintéticos se debe implementar y probar el filtrado por identidad/perfil en cada API; no exponer consultas irrestrictas del DataMart al navegador.
 - Ejecutar primero en `ResiliaUNT_DB` y validar los resultados antes de activar cualquier migración del backend.
