@@ -151,6 +151,12 @@ Después de volver a iniciar sesión, el administrador utiliza `/portal/admin` p
 - No almacenar notas clínicas narrativas, diagnósticos o relatos traumáticos en campos libres de esta primera versión.
 - Antes de producción: revisión de privacidad institucional, consentimiento informado, retención/eliminación, protocolo de incidentes, accesibilidad, autorización de responsables del servicio y revisión profesional de instrumentos.
 
+## Autenticación Azure SQL en transición
+
+La autenticación Azure usa el procedimiento `oltp_resiliencia.usp_obtener_credencial`, hashes scrypt y cookies de sesión firmadas. Las cuentas sintéticas deben recibir contraseñas individuales mediante el script privado de provisión. Consulta [docs/AZURE_SQL_AUTHENTICATION.md](docs/AZURE_SQL_AUTHENTICATION.md) antes de habilitar `AZURE_SQL_APP_ENABLED`.
+
+La activación permanece apagada por defecto. No retires Supabase ni habilites Azure en Render hasta completar la provisión, las pruebas de estudiante/terapeuta y las verificaciones de acceso por asignación. El acceso Azure con credenciales y el selector de perfiles sintéticos `/demo` son flujos diferentes.
+
 ## Modo de demostración
 
 Con `DEMO_MODE_ENABLED=true` y `DEMO_SESSION_SECRET` configurado solo en el servidor, la ruta `/demo` permite entrar como uno de los 200 estudiantes o uno de los tres terapeutas sintéticos, sin crear usuarios en Supabase Auth. La sesión temporal se firma en servidor y caduca a las 4 horas. Cada estudiante ve y modifica solo sus datos; cada terapeuta consulta su cartera activa asignada. No existe identidad demo de administrador. Mantén el modo deshabilitado para entornos con datos reales.
