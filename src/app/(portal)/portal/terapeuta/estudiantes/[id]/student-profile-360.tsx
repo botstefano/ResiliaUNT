@@ -7,10 +7,11 @@ import DashboardChart from "@/components/dashboard-chart";
 
 type ProfileData = {
   student: { id_estudiante: number; codigo_universitario: string; nombre_visible: string; ciclo_academico: number | null; turno: string | null };
-  evaluations: Array<{ fecha: string; indice_resiliencia: number; pensamientos_intrusivos: number; periodo_referencia_dias: number; cantidad_sesiones: number }>;
+  evaluations: Array<{ fecha: string; indice_resiliencia?: number; pensamientos_intrusivos: number; periodo_referencia_dias: number; cantidad_sesiones?: number }>;
+  brs?: Array<{ fecha: string; puntaje_brs_promedio: number }>;
   habits: Array<{ fecha: string; nombre_habito: string; intensidad: string; completado: boolean }>;
   goals: Array<{ id_meta: number; categoria: string; descripcion: string; fecha_objetivo: string | null; ultimo_estado: string; fecha_estado: string | null }>;
-  networks: Array<{ fecha: string; red_apoyo_activa: boolean; contactos_activos: number; interacciones_sociales: number }>;
+  networks: Array<{ fecha: string; red_apoyo_activa?: boolean; nivel_apoyo?: string | null; contactos_activos: number; interacciones_sociales: number }>;
   sessions: Array<{ inicio: string; estado: string; modalidad: string }>;
 };
 
@@ -36,13 +37,28 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
   const trend = useMemo(() => {
     if (!data) return [];
     const grouped = new Map<string, { resilience: number[]; intrusive: number[] }>();
-    data.evaluations.forEach((row) => {
+    (data.brs ?? []).forEach((row) => {
       const key = row.fecha.slice(0, 7);
       const item = grouped.get(key) ?? { resilience: [], intrusive: [] };
-      item.resilience.push(Number(row.indice_resiliencia));
-      item.intrusive.push((Number(row.pensamientos_intrusivos) / Math.max(1, row.periodo_referencia_dias)) * 30);
+      item.resilience.push(Number(row.puntaje_brs_promedio));
       grouped.set(key, item);
     });
+    data.evaluations.filter((row) => Number(row.periodo_referencia_dias) === 7).forEach((row) => {
+      const key = row.fecha.slice(0, 7);
+      const item = grouped.get(key) ?? { resilience: [], intrusive: [] };
+      item.intrusive.push(Number(row.pensamientos_intrusivos));
+      grouped.set(key, item);
+    });
+    if (!data.brs?.length) {
+      data.evaluations.forEach((row) => {
+        if (row.indice_resiliencia === undefined) return;
+        const key = row.fecha.slice(0, 7);
+        const item = grouped.get(key) ?? { resilience: [], intrusive: [] };
+        item.resilience.push(Number(row.indice_resiliencia));
+        item.intrusive.push((Number(row.pensamientos_intrusivos) / Math.max(1, row.periodo_referencia_dias)) * 30);
+        grouped.set(key, item);
+      });
+    }
     return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => ({
       month: key.slice(5, 7) + "/" + key.slice(2, 4),
       resilience: avg(item.resilience),
@@ -54,6 +70,13 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
   if (error || !data) return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{error || "Perfil no disponible."}</div>;
 
   const latestNetwork = data.networks[0];
+  const isAzure = Array.isArray(data.brs);
+  const brsAverage = isAzure
+    ? avg((data.brs ?? []).map((row) => Number(row.puntaje_brs_promedio)))
+    : avg(data.evaluations.map((row) => Number(row.indice_resiliencia ?? 0)));
+  const intrusiveAverage = isAzure
+    ? avg(data.evaluations.filter((row) => Number(row.periodo_referencia_dias) === 7).map((row) => Number(row.pensamientos_intrusivos)))
+    : avg(data.evaluations.map((row) => (Number(row.pensamientos_intrusivos) / Math.max(1, row.periodo_referencia_dias)) * 30));
   const goalDone = data.goals.filter((goal) => goal.ultimo_estado === "Cumplida").length;
   const goalPct = data.goals.length ? (goalDone / data.goals.length) * 100 : null;
 
@@ -70,15 +93,15 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Resiliencia promedio" value={fmt(avg(data.evaluations.map((row) => Number(row.indice_resiliencia))))} note={data.evaluations.length + " evaluaciones registradas"} />
-        <MetricCard label="Intrusivos / 30 días" value={fmt(avg(data.evaluations.map((row) => (Number(row.pensamientos_intrusivos) / Math.max(1, row.periodo_referencia_dias)) * 30)))} note="Frecuencia normalizada según período de referencia" accent="bg-amber-500" />
-        <MetricCard label="Metas cumplidas" value={fmt(goalPct, "%")} note={data.goals.length + " metas activas, último estado"} accent="bg-indigo-500" />
-        <MetricCard label="Red de apoyo" value={latestNetwork ? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa") : "—"} note={latestNetwork ? "Última valoración: " + latestNetwork.fecha : "Sin valoraciones registradas"} accent="bg-sky-500" />
+        <MetricCard label={isAzure ? "BRS promedio (1–5)" : "Índice de resiliencia"} value={fmt(brsAverage)} note={isAzure ? (data.brs?.length ?? 0) + " mediciones BRS completadas" : data.evaluations.length + " evaluaciones registradas"} />
+        <MetricCard label="Pensamientos intrusivos" value={fmt(intrusiveAverage)} note={isAzure ? "Promedio con referencia de 7 días" : "Frecuencia normalizada a 30 días"} accent="bg-amber-500" />
+        <MetricCard label="Metas personales cumplidas" value={fmt(goalPct, "%")} note={data.goals.length + " metas activas, último estado observado"} accent="bg-indigo-500" />
+        <MetricCard label="Nivel percibido de apoyo" value={latestNetwork ? (latestNetwork.nivel_apoyo ?? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa")) : "—"} note={latestNetwork ? "Último registro: " + latestNetwork.fecha : "Sin valoraciones registradas"} accent="bg-sky-500" />
       </section>
 
       <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
-        <h2 className="font-semibold">Tendencia de evaluaciones</h2>
-        <p className="mt-1 text-xs text-muted">Historial agregado por mes; no representa una conclusión clínica automática.</p>
+        <h2 className="font-semibold">Tendencia de indicadores</h2>
+        <p className="mt-1 text-xs text-muted">BRS y pensamientos intrusivos se muestran por separado; los períodos de referencia no se mezclan.</p>
         <div className="mt-4"><DashboardChart data={trend} /></div>
       </section>
 
