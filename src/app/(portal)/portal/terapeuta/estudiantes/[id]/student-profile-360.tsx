@@ -236,7 +236,7 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
 
             <div>
               <h3 className="text-sm font-semibold">PTGI-21 · Crecimiento postraumático</h3>
-              <p className="mt-1 text-xs text-muted">{ptgiAssessments.length} aplicaciones registradas</p>
+              <p className="mt-1 text-xs text-muted">{ptgiAssessments.length} aplicaciones registradas · promedio validado {ptgiAverage === null ? "—" : ptgiAverage.toFixed(1) + " / 105"}</p>
               <div className="mt-3 space-y-3">
                 {ptgiAssessments.length ? ptgiAssessments.map((row) => (
                   <article key={row.id_evaluacion_cpt} className="rounded-xl border border-line p-3">
