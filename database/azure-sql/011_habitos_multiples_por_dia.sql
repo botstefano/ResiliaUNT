@@ -32,7 +32,7 @@ BEGIN TRY
     BEGIN
         CREATE TABLE oltp_resiliencia.registro_habito (
             id_registro_habito BIGINT IDENTITY(1,1) NOT NULL
-                CONSTRAINT PK_registro_habito PRIMARY KEY,
+                CONSTRAINT PK_registro_habito_detalle PRIMARY KEY,
             id_estudiante INT NOT NULL,
             fecha DATE NOT NULL,
             id_habito INT NOT NULL,
@@ -40,15 +40,15 @@ BEGIN TRY
             completado BIT NOT NULL
                 CONSTRAINT DF_registro_habito_detalle_completado DEFAULT(1),
             created_at DATETIME2(0) NOT NULL
-                CONSTRAINT DF_registro_habito_created DEFAULT(SYSUTCDATETIME()),
+                CONSTRAINT DF_registro_habito_detalle_created DEFAULT(SYSUTCDATETIME()),
             updated_at DATETIME2(0) NULL,
-            CONSTRAINT FK_registro_habito_estudiante FOREIGN KEY(id_estudiante)
+            CONSTRAINT FK_registro_habito_detalle_estudiante FOREIGN KEY(id_estudiante)
                 REFERENCES oltp_resiliencia.estudiante(id_estudiante),
-            CONSTRAINT FK_registro_habito_catalogo FOREIGN KEY(id_habito)
+            CONSTRAINT FK_registro_habito_detalle_catalogo FOREIGN KEY(id_habito)
                 REFERENCES oltp_resiliencia.habito(id_habito),
-            CONSTRAINT UQ_registro_habito_estudiante_fecha_habito
+            CONSTRAINT UQ_registro_habito_detalle_estudiante_fecha_habito
                 UNIQUE(id_estudiante,fecha,id_habito),
-            CONSTRAINT CK_registro_habito_intensidad
+            CONSTRAINT CK_registro_habito_detalle_intensidad
                 CHECK(intensidad IN (N'Alta',N'Media',N'Baja'))
         );
     END;
@@ -60,12 +60,14 @@ BEGIN TRY
         FROM sys.indexes
         WHERE object_id=OBJECT_ID(N'oltp_resiliencia.registro_habito')
           AND name IN (
+              N'UQ_registro_habito_detalle_estudiante_fecha_habito',
+              N'UX_registro_habito_detalle_estudiante_fecha_habito',
               N'UQ_registro_habito_estudiante_fecha_habito',
               N'UX_registro_habito_estudiante_fecha_habito'
           )
     )
     BEGIN
-        CREATE UNIQUE INDEX UX_registro_habito_estudiante_fecha_habito
+        CREATE UNIQUE INDEX UX_registro_habito_detalle_estudiante_fecha_habito
             ON oltp_resiliencia.registro_habito(id_estudiante,fecha,id_habito);
     END;
 
