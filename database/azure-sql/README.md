@@ -69,6 +69,17 @@ Cuando se ejecuta `009_reparacion_calidad_sinteticos.sql`, los nombres del OLTP 
 
 El archivo `007_seguridad_api.sql` crea los roles `resilia_api_role` y `resilia_etl_role`, además de vistas administrativas que no muestran hashes y procedimientos para crear/actualizar perfiles sin dar acceso directo a las columnas restringidas. Después de ejecutar ese script, debe crearse el usuario contenido `resilia_api` con una contraseña privada y agregarse a `resilia_api_role`. No se debe utilizar `resilia_admin` como usuario permanente de la aplicación. Los secretos no se guardan en GitHub ni se comparten por chat.
 
+## Avisos operativos de Nexo y Brújula
+
+El script \`012_chatbot_alertas.sql\` crea \`oltp_resiliencia.chatbot_alerta\`, una tabla independiente de los registros clínicos. Guarda únicamente el estudiante, el terapeuta asignado, el tipo de aviso, el estado y marcas de tiempo; no almacena mensajes ni texto libre.
+
+- Ejecutarlo una sola vez en \`ResiliaUNT_DB\`, después de que exista \`resilia_api_role\` mediante el script 007.
+- Concede a \`resilia_api_role\` los permisos de lectura, inserción y actualización sobre esa tabla.
+- No crea cuentas, no modifica contraseñas, no regenera datos sintéticos y no requiere volver a cargar el DataMart.
+- Las rutas API comprueban que el estudiante y terapeuta estén activos y que exista una asignación vigente antes de registrar o mostrar un aviso.
+
+La integración web puede desplegarse antes de ejecutar este script. Hasta instalar la tabla, las conversaciones ordinarias de Nexo/Brújula pueden consultar Azure; las operaciones de avisos mostrarán que falta esta instalación.
+
 ## Reglas analíticas respetadas
 
 - BRS (6 ítems; 2, 4 y 6 invertidos) genera KPI 1 en escala 1–5, sin semáforo clínico.

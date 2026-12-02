@@ -2,7 +2,7 @@
 
 Sistema web para el seguimiento académico de resiliencia psicológica y crecimiento postraumático de estudiantes de **Ingeniería de Sistemas de la Universidad Nacional de Trujillo (UNT)** que reciben atención en el servicio oficial de terapia considerado por el proyecto.
 
-> **Estado del repositorio:** aplicación desplegada en Render con backend Supabase operativo y una integración Azure SQL en transición. Azure SQL ya contiene el OLTP, el DataMart sintético, ETL, vistas, permisos y asignaciones; Render también cuenta con la conexión SQL verificada. La activación de Azure para los portales se controla mediante `AZURE_SQL_APP_ENABLED` y debe realizarse solo después de provisionar credenciales y completar las pruebas funcionales. Los datos son exclusivamente sintéticos. La integración de Nexo y Brújula con contexto Azure permanece pendiente.
+> **Estado del repositorio:** aplicación desplegada en Render con el portal Azure SQL habilitado para los perfiles sintéticos existentes. Azure SQL contiene el OLTP, el DataMart sintético, ETL, vistas, permisos y asignaciones. Las rutas de Nexo y Brújula ya incluyen contexto Azure y conservan el camino Supabase para sesiones heredadas. Los avisos del chat en Azure requieren instalar `database/azure-sql/012_chatbot_alertas.sql` en `ResiliaUNT_DB`; esa instalación es independiente del despliegue web. Los datos son exclusivamente sintéticos.
 
 ## Alcance acordado
 
@@ -163,8 +163,9 @@ Con `DEMO_MODE_ENABLED=true` y `DEMO_SESSION_SECRET` configurado solo en el serv
 
 ## Chatbots implementados
 
-- **Nexo:** asistente analítico para terapeutas, con consultas descriptivas del DataMart limitadas a su cartera sintética vigente.
-- **Brújula:** asistente de acompañamiento para estudiantes, con acceso a sus propios KPI, hábitos, metas y próximas sesiones; respuesta de derivación ante consultas sensibles.
+- **Nexo:** asistente analítico para terapeutas, con consultas descriptivas del DataMart Azure limitadas a su cartera sintética vigente; las sesiones heredadas Supabase mantienen su contexto anterior.
+- **Brújula:** asistente de acompañamiento para estudiantes, con acceso a sus propios KPI, hábitos, metas y próximas sesiones en Azure; responde con orientación general y derivación ante consultas sensibles.
+- Los avisos de contacto y de prioridad se almacenan en Azure SQL cuando está instalada `database/azure-sql/012_chatbot_alertas.sql`; en Supabase se conserva la tabla heredada `public.chatbot_alertas`.
 - Avisos de contacto y prioridad visibles para el terapeuta asignado. No se guarda el texto de las conversaciones y no se afirma que se haya enviado correo o contacto humano.
 - Configuración de Groq en Render mediante variables privadas documentadas en `.env.example`. Consulta [`docs/CHATBOTS.md`](docs/CHATBOTS.md).
 

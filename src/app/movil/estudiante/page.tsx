@@ -69,20 +69,18 @@ export default async function StudentMobilePage() {
           </div>
         </section>
 
-        {backend !== "azure" && <section className="rounded-2xl border border-line bg-white p-4">
+        <section className="rounded-2xl border border-line bg-white p-4">
           <p className="text-sm font-semibold text-ink">Brújula está disponible</p>
           <p className="mt-1 text-xs leading-5 text-muted">
             Puedes abrir el asistente para resolver dudas sobre el uso de la plataforma y consultar la información autorizada de tu propio perfil.
           </p>
-        </section>}
-
-        {backend === "azure" && <p className="rounded-xl border border-line bg-white p-4 text-xs leading-5 text-muted">El asistente conversacional se habilitará para este backend en una siguiente fase. Los módulos personales siguen disponibles.</p>}
+        </section>
 
         <p className="px-1 text-[11px] leading-5 text-muted">
           ResiliaUNT es una herramienta de seguimiento y apoyo. No realiza diagnósticos ni sustituye la atención profesional. La información que ves corresponde a tu cuenta.
         </p>
       </div>
-      {backend !== "azure" && <ChatbotWidget role="estudiante" />}
+      <ChatbotWidget role="estudiante" />
     </main>
   );
 }

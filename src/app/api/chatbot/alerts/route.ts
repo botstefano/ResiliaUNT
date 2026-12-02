@@ -2,6 +2,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
+import {
+  createAzureStudentAlert,
+  listAzureTherapistAlerts,
+  markAzureAlertAttended,
+} from "@/lib/chatbot/azure-alerts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createStudentAlert } from "@/lib/chatbot/alerts";
 import { todayInPeru } from "@/lib/dates";
@@ -9,6 +15,24 @@ import { todayInPeru } from "@/lib/dates";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const app = await getApplicationContext();
+  if (app.backend === "azure") {
+    if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+    if (app.profile.rol !== "terapeuta" || !app.profile.id_terapeuta || app.profile.isDemo !== true) {
+      return NextResponse.json({ error: "Solo el terapeuta asignado puede consultar estos avisos." }, { status: 403 });
+    }
+    try {
+      const alerts = await listAzureTherapistAlerts(app.pool, app.profile.id_terapeuta);
+      return NextResponse.json({ alerts }, { headers: { "Cache-Control": "no-store, private" } });
+    } catch (error) {
+      console.error("No se pudieron consultar los avisos de chat en Azure SQL:", error);
+      return NextResponse.json({
+        error: "El registro de avisos de Azure requiere instalar database/azure-sql/012_chatbot_alertas.sql en ResiliaUNT_DB.",
+        storageMigrationRequired: true,
+      }, { status: 503 });
+    }
+  }
+
   const { user, profile } = await getAuthContext();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (profile?.rol !== "terapeuta" || !profile.id_terapeuta) {
@@ -57,6 +81,27 @@ export async function GET() {
 }
 
 export async function POST() {
+  const app = await getApplicationContext();
+  if (app.backend === "azure") {
+    if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+    if (app.profile.rol !== "estudiante" || !app.profile.id_estudiante || app.profile.isDemo !== true) {
+      return NextResponse.json({ error: "Solo un estudiante sintético puede solicitar contacto." }, { status: 403 });
+    }
+    try {
+      const created = await createAzureStudentAlert(app.pool, app.profile.id_estudiante, "solicitud_contacto");
+      if (!created) {
+        return NextResponse.json({ error: "No se encontró una asignación activa para registrar el aviso. Contacta directamente con tu servicio de atención." }, { status: 409 });
+      }
+      return NextResponse.json({ ok: true, message: "Aviso registrado en el panel del profesional asignado." });
+    } catch (error) {
+      console.error("No se pudo registrar la solicitud de contacto en Azure SQL:", error);
+      return NextResponse.json({
+        error: "El registro de avisos de Azure requiere instalar database/azure-sql/012_chatbot_alertas.sql en ResiliaUNT_DB.",
+        storageMigrationRequired: true,
+      }, { status: 503 });
+    }
+  }
+
   const { user, profile } = await getAuthContext();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (profile?.rol !== "estudiante" || !profile.id_estudiante) {
@@ -79,13 +124,33 @@ export async function POST() {
 const patchSchema = z.object({ id: z.number().int().positive() });
 
 export async function PATCH(request: Request) {
+  const parsed = patchSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Aviso inválido." }, { status: 400 });
+
+  const app = await getApplicationContext();
+  if (app.backend === "azure") {
+    if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+    if (app.profile.rol !== "terapeuta" || !app.profile.id_terapeuta || app.profile.isDemo !== true) {
+      return NextResponse.json({ error: "Solo el terapeuta asignado puede actualizar avisos." }, { status: 403 });
+    }
+    try {
+      const updated = await markAzureAlertAttended(app.pool, app.profile.id_terapeuta, parsed.data.id);
+      if (!updated) return NextResponse.json({ error: "Aviso no encontrado en tu cartera." }, { status: 404 });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      console.error("No se pudo actualizar el aviso de chat en Azure SQL:", error);
+      return NextResponse.json({
+        error: "El registro de avisos de Azure requiere instalar database/azure-sql/012_chatbot_alertas.sql en ResiliaUNT_DB.",
+        storageMigrationRequired: true,
+      }, { status: 503 });
+    }
+  }
+
   const { user, profile } = await getAuthContext();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (profile?.rol !== "terapeuta" || !profile.id_terapeuta) {
     return NextResponse.json({ error: "Solo el terapeuta asignado puede actualizar avisos." }, { status: 403 });
   }
-  const parsed = patchSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Aviso inválido." }, { status: 400 });
 
   const admin = createSupabaseAdminClient() as any;
   const { data: therapist } = await admin.schema("oltp_resiliencia").from("terapeuta")
