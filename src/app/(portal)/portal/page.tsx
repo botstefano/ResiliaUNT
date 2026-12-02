@@ -2,14 +2,14 @@ import MetricCard from "@/components/metric-card";
 import DashboardChart from "@/components/dashboard-chart";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureDashboardSummary } from "@/lib/azure-sql/dashboard";
-import { emptyDashboard } from "@/lib/analytics/dashboard";
+import { emptyDashboard, type DashboardSummary } from "@/lib/analytics/dashboard";
 
 const format = (value: number | null, suffix = "") => value === null ? "—" : value.toFixed(1) + suffix;
 
 export default async function PortalHomePage() {
   const app = await getApplicationContext();
   const profile = app.profile;
-  let summary = emptyDashboard;
+  let summary: DashboardSummary & { intrusiveReferenceDays?: number | null } = emptyDashboard;
   let loadError = "";
   try {
     if (app.backend === "azure") {
