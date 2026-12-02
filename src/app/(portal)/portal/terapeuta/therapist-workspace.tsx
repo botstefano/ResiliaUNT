@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { todayInPeru } from "@/lib/dates";
+import { formatSqlDateTimePeru, todayInPeru } from "@/lib/dates";
 import Link from "next/link";
 
 type Student = { id_estudiante: number; codigo_universitario: string; nombre_visible: string; ciclo_academico: number | null; turno: string | null };
@@ -191,7 +191,7 @@ export default function TherapistWorkspace({ backend = "supabase" }: { backend?:
         <div className="mb-4"><h2 className="font-semibold">Próximas y recientes sesiones</h2><p className="mt-1 text-xs text-muted">Las sesiones están limitadas por la cartera autorizada de tu cuenta.</p></div>
         {sessions.length ? <div className="divide-y divide-line">
           {sessions.map((session) => <div key={session.id_sesion} className="flex flex-wrap justify-between gap-3 py-3 first:pt-0">
-            <div><p className="text-sm font-medium">{students.find((student) => student.id_estudiante === session.id_estudiante)?.nombre_visible || "Estudiante asignado"}</p><p className="mt-1 text-xs text-muted">{new Date(session.inicio).toLocaleString("es-PE", { dateStyle: "medium", timeStyle: "short" })} · {session.modalidad}{session.sala_terapia ? " · " + session.sala_terapia.nombre_sala : ""}</p></div>
+            <div><p className="text-sm font-medium">{students.find((student) => student.id_estudiante === session.id_estudiante)?.nombre_visible || "Estudiante asignado"}</p><p className="mt-1 text-xs text-muted">{formatSqlDateTimePeru(session.inicio)} · {session.modalidad}{session.sala_terapia ? " · " + session.sala_terapia.nombre_sala : ""}</p></div>
             <select aria-label="Estado de sesión" value={session.estado} disabled={saving}
               onChange={(event) => updateSessionStatus(session.id_sesion, event.target.value)}
               className="rounded-lg border border-line px-2 py-1 text-xs text-brand-700 disabled:opacity-50">
