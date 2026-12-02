@@ -12,7 +12,7 @@ describe("instrumentos de ResiliaUNT", () => {
   });
 
   it("invierte los ítems 2, 4 y 6 antes de calcular el promedio BRS", () => {
-    expect(calculateAssessmentScore("BRS-6", [1, 1, 1, 1, 1, 1])).toBe(3.67);
+    expect(calculateAssessmentScore("BRS-6", [1, 1, 1, 1, 1, 1])).toBe(3);
     expect(calculateAssessmentScore("BRS-6", [3, 3, 3, 3, 3, 3])).toBe(3);
     expect(calculateAssessmentScore("BRS-6", [5, 1, 5, 1, 5, 1])).toBe(5);
   });
