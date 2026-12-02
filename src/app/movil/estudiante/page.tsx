@@ -74,7 +74,7 @@ export default async function StudentMobilePage() {
           <p className="mt-1 text-xs leading-5 text-muted">
             Puedes abrir el asistente para resolver dudas sobre el uso de la plataforma y consultar la información autorizada de tu propio perfil.
           </p>
-        </section>}
+        </section>
 
         <p className="px-1 text-[11px] leading-5 text-muted">
           ResiliaUNT es una herramienta de seguimiento y apoyo. No realiza diagnósticos ni sustituye la atención profesional. La información que ves corresponde a tu cuenta.
