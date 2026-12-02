@@ -127,9 +127,6 @@ export async function POST(request: Request) {
         }>(`
           INSERT INTO oltp_resiliencia.sesion_terapia
             (id_estudiante, id_terapeuta, id_sala, fecha_hora_inicio, estado)
-          OUTPUT
-            INSERTED.id_sesion, INSERTED.id_estudiante, INSERTED.id_sala,
-            INSERTED.fecha_hora_inicio AS inicio, INSERTED.estado
           VALUES (@studentId, @therapistId, @roomId, @start, N'Programada');
 
           SELECT TOP (1)
