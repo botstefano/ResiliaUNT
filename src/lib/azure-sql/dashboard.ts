@@ -57,7 +57,7 @@ export async function getAzureDashboardSummary(
       SELECT
         AVG(CAST(f.puntaje_brs_promedio AS DECIMAL(10,2))) AS avg_brs,
         COUNT_BIG(*) AS evaluations,
-        COUNT(DISTINCT f.estudiante_key) AS students
+        COUNT(DISTINCT d.codigo_universitario) AS students
       FROM datamart_resiliencia.fact_evaluacion_resiliencia AS f
       INNER JOIN datamart_resiliencia.dim_tiempo AS t
         ON t.tiempo_key = f.tiempo_key
@@ -242,7 +242,7 @@ export async function getAzureDashboardSummary(
     habitResilienceCorrelation: null,
     habitIntrusiveCorrelation: null,
     habitAssociationStudents: 0,
-    trend: [...trendByMonth.values()].sort((a, b) => a.month.localeCompare(b.month)),
+    trend: [...trendByMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, value]) => value),
     intrusiveReferenceDays: clinicalRow ? Number(clinicalRow.reference_days) : null,
     ptgiAverage: ptgi[0]?.avg_ptgi == null ? null : Number(ptgi[0].avg_ptgi),
     ptgiCount: Number(ptgi[0]?.evaluations ?? 0),
