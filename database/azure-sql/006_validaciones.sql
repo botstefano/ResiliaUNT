@@ -86,6 +86,9 @@ GO
     SELECT N'registro_diario',id_estudiante,fecha
     FROM oltp_resiliencia.registro_diario
     UNION ALL
+    SELECT N'registro_habito',id_estudiante,fecha
+    FROM oltp_resiliencia.registro_habito
+    UNION ALL
     SELECT N'evaluacion_resiliencia',id_estudiante,fecha
     FROM oltp_resiliencia.evaluacion_resiliencia
     UNION ALL
