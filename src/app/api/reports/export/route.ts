@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
+import { getAzureDashboardSummary } from "@/lib/azure-sql/dashboard";
 import { getDashboardSummary } from "@/lib/analytics/dashboard";
 import { getVisibleStudentIds } from "@/lib/analytics/scope";
 import { todayInPeru } from "@/lib/dates";
@@ -9,10 +10,14 @@ export const dynamic = "force-dynamic";
 const csvCell = (value: string | number | null) =>
   '"' + String(value ?? "").replaceAll('"', '""') + '"';
 
+function toCsv(rows: Array<Array<string | number | null>>) {
+  return "\uFEFF" + rows.map((row) => row.map((value) => csvCell(value ?? "")).join(",")).join("\r\n");
+}
+
 export async function GET() {
-  const { supabase, user, profile } = await getAuthContext();
-  if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  if (!profile || profile.rol === "pendiente") {
+  const app = await getApplicationContext();
+  if (!app.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+  if (!app.profile || app.profile.rol === "pendiente") {
     return NextResponse.json({ error: "La cuenta no tiene un perfil habilitado." }, { status: 403 });
   }
 
@@ -21,9 +26,45 @@ export async function GET() {
     const [year, month] = today.split("-").map(Number);
     const firstDay = new Date(Date.UTC(year, month - 1 - 11, 1));
     const periodStart = firstDay.toISOString().slice(0, 10);
-    const visibleIds = await getVisibleStudentIds(supabase, profile.rol, profile.id_estudiante, profile.id_terapeuta);
-    const summary = await getDashboardSummary(supabase, visibleIds);
 
+    if (app.backend === "azure") {
+      const summary = await getAzureDashboardSummary(app.pool, app.profile);
+      const rows: Array<Array<string | number | null>> = [
+        ["Fecha de generación", today],
+        ["Inicio del período", periodStart],
+        ["Fin del período", today],
+        [],
+        ["Indicador", "Valor", "Unidad", "Base de cálculo"],
+        ["KPI 1 - BRS promedio", summary.resilience, "Escala 1–5", "Medición BRS completada; n=" + summary.evaluationsCount],
+        ["KPI 2 - Pensamientos intrusivos", summary.intrusivePer30Days, "Promedio por " + (summary.intrusiveReferenceDays ?? 7) + " días de referencia", "Solo registros con el mismo período de referencia"],
+        ["KPI 3 - Cumplimiento de metas", summary.goalCompletionPct, "%", "Metas cumplidas / (cumplidas + pendientes); registros diarios n=" + summary.goalsCount],
+        ["KPI 4 - Interacciones sociales", summary.interactionsAvg, "Interacciones promedio", "Registros diarios de red de apoyo n=" + summary.supportEvaluationsCount],
+        [],
+        ["Variables complementarias", "Valor", "Unidad", "Base de cálculo"],
+        ["Registros de hábitos", summary.habitRecordsCount, "Registros", "Registros del DataMart en el período; no representa un porcentaje de cumplimiento"],
+        [],
+        ["Nota", "Indicadores descriptivos; no representan diagnósticos ni recomendaciones clínicas."],
+        ["Alcance", "La consulta fue limitada por la identidad y las asignaciones del perfil autenticado."],
+        ["Privacidad", "Este archivo contiene agregados y no incluye nombres, códigos universitarios ni identificadores personales."],
+      ];
+      return new NextResponse(toCsv(rows), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="resiliaunt-resumen-' + today + '.csv"',
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    const visibleIds = await getVisibleStudentIds(
+      app.supabase,
+      app.profile.rol,
+      app.profile.id_estudiante,
+      app.profile.id_terapeuta,
+    );
+    const summary = await getDashboardSummary(app.supabase, visibleIds);
     const rows: Array<Array<string | number | null>> = [
       ["Fecha de generación", today],
       ["Inicio del período", periodStart],
@@ -41,7 +82,7 @@ export async function GET() {
       ["Hábitos completados", summary.habitsCompletionPct, "%", "Registros diarios; n=" + summary.habitRecordsCount],
     ];
 
-    if (profile.rol !== "estudiante") {
+    if (app.profile.rol !== "estudiante") {
       rows.push(
         [],
         ["Asociaciones exploratorias", "Coeficiente r de Pearson", "Unidad", "Base de cálculo"],
@@ -56,8 +97,7 @@ export async function GET() {
       ["Privacidad", "Este archivo contiene solo agregados; no incluye nombres, códigos universitarios ni UUID."],
     );
 
-    const csv = "\uFEFF" + rows.map((row) => row.map((value) => csvCell(value ?? "")).join(",")).join("\r\n");
-    return new NextResponse(csv, {
+    return new NextResponse(toCsv(rows), {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
