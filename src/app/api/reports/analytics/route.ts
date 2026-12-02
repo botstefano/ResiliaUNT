@@ -26,10 +26,6 @@ function asSqlDate(value: string): Date {
   return new Date(value + "T12:00:00.000Z");
 }
 
-function toMonth(year: number, month: number): string {
-  return year + "-" + String(month).padStart(2, "0");
-}
-
 function getDefaultFromDate(today: string): string {
   const date = new Date(today + "T12:00:00.000Z");
   date.setUTCMonth(date.getUTCMonth() - 12);
@@ -38,7 +34,9 @@ function getDefaultFromDate(today: string): string {
 }
 
 function isDate(value: string | null): value is string {
-  return Boolean(value && /^\\d{4}-\\d{2}-\\d{2}$/.test(value));
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T12:00:00.000Z");
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 function num(value: number | string | null | undefined): number {
