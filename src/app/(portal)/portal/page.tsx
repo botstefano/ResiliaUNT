@@ -52,7 +52,7 @@ export default async function PortalHomePage() {
       <section aria-label="Indicadores oficiales" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label={isAzure ? "BRS promedio (1–5)" : "Índice de resiliencia"} value={format(summary.resilience)} note={summary.evaluatedStudentsCount + " estudiantes · " + summary.evaluationsCount + " evaluaciones; cada estudiante cuenta una vez"} />
         <MetricCard label="Pensamientos intrusivos" value={format(summary.intrusivePer30Days)} note={intrusiveNote} accent="bg-amber-500" />
-        <MetricCard label="Cumplimiento de metas" value={format(summary.goalCompletionPct, "%")} note={summary.goalsCount + " metas con estado observado en el período"} accent="bg-indigo-500" />
+        <MetricCard label="Cumplimiento de metas" value={format(summary.goalCompletionPct, "%")} note={isAzure ? summary.goalsCount + " registros diarios de metas en el período" : summary.goalsCount + " metas con estado observado en el período"} accent="bg-indigo-500" />
         <MetricCard label={isAzure ? "Interacciones sociales promedio" : "Red de apoyo activa"} value={isAzure ? format(summary.interactionsAvg) : format(summary.activeSupportPct, "%")} note={isAzure ? summary.supportEvaluationsCount + " registros diarios" : summary.supportStudentsCount + " estudiantes · última valoración de cada uno en el período"} accent="bg-sky-500" />
       </section>
 
