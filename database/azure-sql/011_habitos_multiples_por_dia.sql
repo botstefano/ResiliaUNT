@@ -38,7 +38,7 @@ BEGIN TRY
             id_habito INT NOT NULL,
             intensidad NVARCHAR(20) NOT NULL,
             completado BIT NOT NULL
-                CONSTRAINT DF_registro_habito_completado DEFAULT(1),
+                CONSTRAINT DF_registro_habito_detalle_completado DEFAULT(1),
             created_at DATETIME2(0) NOT NULL
                 CONSTRAINT DF_registro_habito_created DEFAULT(SYSUTCDATETIME()),
             updated_at DATETIME2(0) NULL,
@@ -109,6 +109,7 @@ BEGIN TRY
     COMMIT TRANSACTION;
 
     SELECT
+        N'OK' AS estado_migracion,
         @FilasMigradas AS filas_migradas_desde_registro_diario,
         (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_habito) AS total_registros_habito,
         (SELECT COUNT_BIG(DISTINCT id_estudiante) FROM oltp_resiliencia.registro_habito) AS estudiantes_con_habitos,
@@ -126,7 +127,4 @@ BEGIN CATCH
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
-GO
-
-PRINT N'011_habitos_multiples_por_dia.sql: migración de hábitos terminada. Los hechos del DataMart se actualizan al ejecutar el ETL.';
 GO
