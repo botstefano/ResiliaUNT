@@ -29,7 +29,9 @@ export default function PortalShell({ children, role, displayName, isDemo = fals
   ].filter((item) => item.show);
 
   async function signOut() {
-    if (isDemo) {
+    if (backend === "azure") {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } else if (isDemo) {
       await fetch("/api/demo/session", { method: "DELETE" });
     } else {
       await createSupabaseBrowserClient().auth.signOut();
@@ -68,10 +70,10 @@ export default function PortalShell({ children, role, displayName, isDemo = fals
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 md:ml-64 md:px-10 md:py-9">
         <div className="mx-auto max-w-7xl">
           {isDemo && <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-            <span><strong>Modo de demostración.</strong> Todos los registros son sintéticos; los cambios solo modifican el entorno demo.</span>
-            <Link href={isMobileStudent ? "/movil?switch=1" : "/demo"} className="font-semibold underline">
+            <span><strong>Entorno de datos sintéticos.</strong> Los perfiles y registros son ficticios; no representan personas reales.</span>
+            {backend !== "azure" && <Link href={isMobileStudent ? "/movil?switch=1" : "/demo"} className="font-semibold underline">
               {isMobileStudent ? "Cambiar estudiante" : "Cambiar perfil"}
-            </Link>
+            </Link>}
           </div>}
           <div className="mb-6 flex items-center justify-between md:hidden">
             <span className="truncate text-xs text-muted">{displayName}</span>
