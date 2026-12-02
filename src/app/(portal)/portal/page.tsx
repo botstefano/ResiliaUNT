@@ -62,7 +62,7 @@ export default async function PortalHomePage() {
             <h2 className="font-semibold">Evolución de indicadores</h2>
             <p className="mt-1 text-xs text-muted">{isAzure ? "BRS y pensamientos intrusivos se presentan por separado y respetan sus escalas y períodos de referencia." : "Promedios mensuales primero por estudiante y mes, luego entre estudiantes. Las series usan escalas distintas y ejes independientes."}</p>
           </div>
-          <DashboardChart data={summary.trend} />
+          <DashboardChart data={summary.trend} variant={isAzure ? "azure" : "legacy"} />
         </section>
         <section className="rounded-2xl border border-line bg-white p-5 shadow-soft">
           <h2 className="font-semibold">Variables complementarias</h2>
