@@ -2,8 +2,7 @@ import MetricCard from "@/components/metric-card";
 import DashboardChart from "@/components/dashboard-chart";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureDashboardSummary } from "@/lib/azure-sql/dashboard";
-import { emptyDashboard, getDashboardSummary } from "@/lib/analytics/dashboard";
-import { getVisibleStudentIds } from "@/lib/analytics/scope";
+import { emptyDashboard } from "@/lib/analytics/dashboard";
 
 const format = (value: number | null, suffix = "") => value === null ? "—" : value.toFixed(1) + suffix;
 
@@ -61,7 +60,7 @@ export default async function PortalHomePage() {
         <section className="rounded-2xl border border-line bg-white p-5 shadow-soft">
           <div className="mb-4">
             <h2 className="font-semibold">Evolución de indicadores</h2>
-            <p className="mt-1 text-xs text-muted">isAzure ? "BRS y pensamientos intrusivos se presentan por separado y respetan sus escalas y períodos de referencia." : "Promedios mensuales primero por estudiante y mes, luego entre estudiantes. Las series usan escalas distintas y ejes independientes."</p>
+            <p className="mt-1 text-xs text-muted">{isAzure ? "BRS y pensamientos intrusivos se presentan por separado y respetan sus escalas y períodos de referencia." : "Promedios mensuales primero por estudiante y mes, luego entre estudiantes. Las series usan escalas distintas y ejes independientes."}</p>
           </div>
           <DashboardChart data={summary.trend} />
         </section>
@@ -69,10 +68,10 @@ export default async function PortalHomePage() {
           <h2 className="font-semibold">Variables complementarias</h2>
           <p className="mt-1 text-xs text-muted">No constituyen KPI oficiales adicionales.</p>
           <div className="mt-7 space-y-6">
-            <div><p className="text-sm text-muted">Contactos activos promedio</p><p className="mt-1 text-2xl font-semibold">{format(summary.activeContactsAvg)}</p></div>
+            {!isAzure && <div><p className="text-sm text-muted">Contactos activos promedio</p><p className="mt-1 text-2xl font-semibold">{format(summary.activeContactsAvg)}</p></div>}
             <div className="h-px bg-line" />
-            <div><p className="text-sm text-muted">Interacciones sociales promedio</p><p className="mt-1 text-2xl font-semibold">{format(summary.interactionsAvg)}</p></div>
-            <div className="h-px bg-line" />
+            {!isAzure && <div><p className="text-sm text-muted">Interacciones sociales promedio</p><p className="mt-1 text-2xl font-semibold">{format(summary.interactionsAvg)}</p></div>}
+            {!isAzure && <div className="h-px bg-line" />}
             <div>
               <p className="text-sm text-muted">Registros de hábitos</p>
               <p className="mt-1 text-2xl font-semibold">{isAzure ? "—" : format(summary.habitsCompletionPct, "%")}</p>
