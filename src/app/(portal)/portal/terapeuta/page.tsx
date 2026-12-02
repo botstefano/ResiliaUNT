@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import TherapistWorkspace from "./therapist-workspace";
 import EarlyWarningPanel from "./early-warning-panel";
+import TherapistSessionRequests from "./session-requests-panel";
 
 export default async function TherapistPage() {
   const { profile, backend } = await getApplicationContext();
@@ -15,6 +16,7 @@ export default async function TherapistPage() {
         <p className="mt-2 text-sm text-muted">Consulta tu cartera asignada y registra mediciones estructuradas, sesiones y valoración de red de apoyo.</p>
       </div>
       {backend === "azure" && profile?.rol === "terapeuta" && <EarlyWarningPanel />}
+      {backend === "azure" && profile?.rol === "terapeuta" && <TherapistSessionRequests />}
       <TherapistWorkspace backend={backend} />
     </>
   );
