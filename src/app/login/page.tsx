@@ -68,9 +68,15 @@ export default async function LoginPage({ searchParams }: { searchParams?: Login
               </Link>
             </div>
           )}
-          <div className="mt-4 text-right">
-            <Link href="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">¿Olvidaste tu contraseña?</Link>
-          </div>
+          {!azureSqlAuthEnabled ? (
+            <div className="mt-4 text-right">
+              <Link href="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">¿Olvidaste tu contraseña?</Link>
+            </div>
+          ) : (
+            <p className="mt-4 text-right text-xs text-muted">
+              Para restablecer una contraseña sintética, solicita al administrador una nueva credencial.
+            </p>
+          )}
           <p className="mt-8 rounded-xl bg-canvas p-4 text-xs leading-5 text-muted">
             El acceso requiere habilitación previa por un administrador. Las cuentas nuevas permanecen pendientes y no obtienen permisos automáticamente.
           </p>
