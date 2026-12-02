@@ -1,194 +1,104 @@
 # ResiliaUNT
 
-Sistema web para el seguimiento académico de resiliencia psicológica y crecimiento postraumático de estudiantes de **Ingeniería de Sistemas de la Universidad Nacional de Trujillo (UNT)** que reciben atención en el servicio oficial de terapia considerado por el proyecto.
+Sistema web de inteligencia de negocios para el seguimiento descriptivo de resiliencia psicológica y crecimiento postraumático en estudiantes de Ingeniería de Sistemas de la Universidad Nacional de Trujillo (UNT) que reciben atención en el servicio de terapia considerado por el proyecto.
 
-> **Estado del repositorio:** aplicación desplegada en Render con el portal Azure SQL habilitado para los perfiles sintéticos existentes. Azure SQL contiene el OLTP, el DataMart sintético, ETL, vistas, permisos y asignaciones. Las rutas de Nexo y Brújula ya incluyen contexto Azure y conservan el camino Supabase para sesiones heredadas. Los avisos del chat en Azure requieren instalar `database/azure-sql/012_chatbot_alertas.sql` en `ResiliaUNT_DB`; esa instalación es independiente del despliegue web. Los datos son exclusivamente sintéticos.
+## Estado de implementación — 2 de diciembre de 2026
 
-## Alcance acordado
+La aplicación está desplegada en Render y el acceso de aplicación mediante Azure SQL está habilitado en el servicio de producción sintética.
 
-- Portales de uso: **Estudiante** y **Terapeuta**, más un espacio administrativo protegido para gestión de cuentas y asignaciones.
-- Los cuatro indicadores oficiales se mantienen separados de las variables explicativas:
-  1. Resiliencia (BRS, 6 ítems, escala 1–5; ítems 2, 4 y 6 invertidos; sin semáforos clínicos).
-  2. Frecuencia de pensamientos intrusivos.
-  3. Cumplimiento de metas personales.
-  4. Red de apoyo activa.
-- Los hábitos son variables de seguimiento/análisis, no un quinto KPI oficial.
-- Arquitectura en transición: Next.js 14 + React + Tailwind, API Routes y visualizaciones Recharts, alojados en Render. Supabase sigue operativo como backend anterior; Azure SQL Serverless contiene el nuevo OLTP y DataMart, con rutas de aplicación preparadas para activarse de forma controlada. No se debe retirar Supabase hasta completar pruebas y migración. Power BI queda como posible herramienta posterior.
-- Los asistentes Nexo (terapeuta) y Brújula (estudiante) ofrecen analítica descriptiva y orientación de uso, respectivamente. No diagnostican, no recomiendan tratamientos ni toman decisiones clínicas.
+- Aplicación: https://resiliaunt.onrender.com
+- Repositorio: https://github.com/botstefano/ResiliaUNT
+- Despliegue verificado: commit 5a604612791f5e3bfd39105cb6a7129fe53a6c96, estado LIVE.
+- CI del commit de despliegue: TypeScript, pruebas, ESLint y build de producción aprobados.
+- Datos: exclusivamente sintéticos. No se han incorporado registros de estudiantes reales.
 
-## Modelo de datos y decisiones de granularidad
+La publicación y la compilación están verificadas. La prueba integral de acceso con las cuentas existentes y el recorrido completo de cada portal siguen pendientes de validación en navegador; por ello, este estado no debe interpretarse como autorización para uso clínico o institucional con datos reales.
 
-El DataMart final utiliza nueve dimensiones: tiempo, estudiante, terapeuta, sala de terapia, hábito, intensidad, categoría de meta, red de apoyo e instrumento.
+## Arquitectura desplegada
 
-El DataMart final contiene **siete tablas de hechos**, con granos independientes para evitar multiplicar conteos al cruzar medidas:
+La aplicación utiliza Next.js 14, React, Tailwind CSS, API Routes y visualizaciones con Recharts. Render aloja el servicio web y Azure SQL Database contiene el OLTP, el DataMart y las credenciales de acceso de las identidades sintéticas.
 
-| Hecho | Grano | Propósito |
-|---|---|---|
-| `fact_evaluacion_clinica` | Una evaluación por estudiante y fecha | Resiliencia y pensamientos intrusivos |
-| `fact_registro_habitos` | Un hábito por estudiante y fecha | Variable explicativa de seguimiento |
-| `fact_metas` | Un registro diario por estudiante y categoría de meta | Cumplidas / pendientes |
-| `fact_red_apoyo` | Un registro diario por estudiante | Nivel percibido, contactos e interacciones |
-| `fact_sesion_terapia` | Una sesión realizada | Actividad del servicio |
-| `fact_evaluacion_resiliencia` | Una BRS completa por estudiante, fecha y versión | KPI 1 BRS |
-| `fact_crecimiento_postraumatico` | Un PTGI-21 completo por estudiante, fecha y versión | Medida complementaria MO-PTG-01 |
+Azure SQL es la ruta principal para las sesiones que se autentican mediante el login Azure. Supabase se conserva únicamente como compatibilidad para sesiones y componentes heredados; no se debe considerar el backend principal de los nuevos accesos Azure.
 
-Esta separación evita repetir conteos de metas en cada hábito y evita confundir cantidad de interacciones con existencia de una red de apoyo activa.
+La aplicación utiliza el usuario SQL de mínimo privilegio resilia_api. Las credenciales de conexión permanecen como variables privadas del servicio Render y nunca deben agregarse al repositorio.
 
-### Definiciones operativas iniciales de KPI
+## Perfiles y módulos
 
-- **KPI 1 — Resiliencia:** promedio BRS de seis ítems en escala 1–5, invirtiendo los ítems 2, 4 y 6. No se aplican semáforos ni puntos de corte clínicos.
-- **KPI 2 — Pensamientos intrusivos:** promedio diario dentro del período consultado, conservando el número de días de referencia. Solo se comparan observaciones con el mismo período de referencia.
-- **KPI 3 — Cumplimiento de metas:** `metas cumplidas / (metas cumplidas + metas pendientes) × 100`.
-- **KPI 4 — Interacciones sociales:** promedio de interacciones sociales registradas en el período. El nivel percibido de apoyo se presenta como variable complementaria descriptiva.
+### Portal del estudiante
 
-Cada hecho conserva su propio grano. Las consultas no unen tablas de hechos entre sí sin agregarlas primero a una granularidad común. Las correlaciones exploratorias de hábitos requieren al menos 10 estudiantes emparejados y no permiten inferir causalidad. BRS y PTGI-21 se conservan como instrumentos distintos; PTGI-21 es una medida complementaria (21 ítems, rango 0–105), no un KPI ni un diagnóstico.
+- Resumen de indicadores personales y evolución disponible.
+- Registro diario de hábitos, permitiendo registrar más de un hábito para una misma fecha.
+- Metas personales y actualización de su estado.
+- Evaluaciones BRS-6 y PTGI-21, separadas como instrumentos distintos.
+- Agenda con sesiones históricas y próximas sesiones programadas.
+- Solicitud de sesiones adicionales al terapeuta asignado.
+- Brújula, asistente de orientación de uso y explicación descriptiva de los datos propios.
 
-## Estructura
+### Portal del terapeuta
 
-```text
-database/supabase/
-  001_oltp.sql
-  002_datamart.sql
-  003_security_rls.sql
-  004_etl.sql
-  005_seed_demo.sql
-  006_validaciones_kpi.sql
-  007_permisos_escritura_api.sql
-  008_meta_transaccional.sql
-  009_admin_asignaciones.sql
-  010_hardening_rls.sql
-  011_foreign_key_indexes.sql
-  012_generador_demo_completo.sql
-  013_chatbot_alertas.sql
-  014_chatbot_alertas_scope.sql
-docs/
-  GUIA_SUPABASE_RENDER.md
-  IMPLEMENTACION_ACTUAL.md
-src/app/
-  (portal)/portal/
-    admin/
-    habitos/
-    metas/
-    sesiones/
-    terapeuta/
-  api/
-    chat/
-    chatbot/alerts/
-    admin/
-    therapist/
-    habits/
-    goals/
-    sessions/
-  auth/callback/
-  forgot-password/
-  login/
-  reset-password/
-components/
-lib/
-  analytics/
-  chatbot/
-  auth/
-  supabase/
-tests/
-```
+- Panel analítico y cartera de estudiantes asignados.
+- Perfil 360 con información descriptiva autorizada.
+- Revisión de evaluaciones e indicadores.
+- Avisos operativos y señales de revisión descriptiva, sin diagnóstico automático.
+- Reportes R1 a R4: evolución clínica mensual, hábitos e indicadores, metas/red de apoyo y PTGI-21.
+- Nexo, asistente de consulta analítica descriptiva de la cartera autorizada.
+- Gestión de solicitudes de sesiones adicionales y agenda.
 
-## Instalación local
+La solicitud adicional no crea automáticamente una cita. El terapeuta puede marcarla como atendida o rechazada; para confirmar una cita debe registrarla en la agenda.
 
-Requisitos: Node.js 20 LTS o compatible, npm y un proyecto Supabase.
+## Indicadores e instrumentos
 
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
+Los cuatro KPI oficiales se presentan por separado de las variables explicativas:
 
-Completar `.env.local` con URL y clave pública/anon de Supabase. La `SUPABASE_SERVICE_ROLE_KEY` es solo de servidor y debe mantenerse secreta. Para activar el selector sintético, configura `DEMO_MODE_ENABLED=true` y un `DEMO_SESSION_SECRET` aleatorio de al menos 32 bytes.
+1. Resiliencia: BRS-6, seis ítems en escala 1–5; los ítems 2, 4 y 6 se invierten antes de calcular el promedio. No se aplican semáforos clínicos.
+2. Pensamientos intrusivos: promedio diario en el período consultado, conservando explícitamente el período de referencia. Solo se comparan períodos equivalentes.
+3. Cumplimiento de metas: metas cumplidas dividido entre metas cumplidas más pendientes, multiplicado por 100.
+4. Interacciones sociales: promedio de interacciones registradas. El nivel percibido de apoyo se presenta como variable complementaria.
 
-## Preparación de Supabase
+PTGI-21 es un instrumento complementario independiente: 21 ítems y puntaje global de 0 a 105. No sustituye a BRS-6, no es un KPI oficial y no se presenta como diagnóstico. Los hábitos son variables explicativas de seguimiento, no un quinto KPI.
 
-En el SQL Editor, ejecutar en este orden:
+Nexo y Brújula no diagnostican, no recomiendan tratamientos, no determinan urgencias clínicas y no sustituyen la atención profesional. Las comparaciones de hábitos son descriptivas y no demuestran causalidad ni efectividad.
 
-1. `database/supabase/001_oltp.sql`
-2. `database/supabase/002_datamart.sql`
-3. `database/supabase/003_security_rls.sql`
-4. `database/supabase/007_permisos_escritura_api.sql` (permisos mínimos de escritura para el portal profesional).
-5. `database/supabase/008_meta_transaccional.sql` (creación atómica de meta y estado inicial).
-6. `database/supabase/009_admin_asignaciones.sql` (historial de asignaciones y permisos del panel administrativo).
-7. `database/supabase/004_etl.sql`
-8. `database/supabase/010_hardening_rls.sql` — helpers internos y políticas de autorización endurecidas.
-9. `database/supabase/011_foreign_key_indexes.sql` — índices de soporte para las relaciones.
-10. Opcional, únicamente para desarrollo inicial: `database/supabase/005_seed_demo.sql`
-11. Para el conjunto sintético completo: `database/supabase/012_generador_demo_completo.sql`. Es idempotente y amplía la simulación a 200 estudiantes, 2,400 evaluaciones, más de 21,000 hábitos, metas, red de apoyo y sesiones; conserva los datos existentes y refresca el DataMart.
-12. Revisa `database/supabase/006_validaciones_kpi.sql`.
-13. Ejecuta `database/supabase/013_chatbot_alertas.sql` y luego `database/supabase/014_chatbot_alertas_scope.sql` para crear y asegurar los avisos de los chatbots. En el proyecto Supabase conectado, estos cambios ya se aplicaron directamente.
+## Base de datos y DataMart
 
-Luego, en **Project Settings → API → Exposed schemas**, mantener `public` y agregar `oltp_resiliencia` y `datamart_resiliencia`. No exponer `resilia_private`, que contiene funciones internas de autorización.
+La base Azure SQL contiene los esquemas OLTP, DataMart y ETL. El DataMart utiliza nueve dimensiones y siete hechos:
 
-### Crear el primer administrador y habilitar cuentas
+- Hechos: evaluación clínica, sesión de terapia, registro de hábitos, metas, red de apoyo, evaluación de resiliencia BRS y crecimiento postraumático PTGI-21.
+- El modelo mantiene granos separados para evitar duplicar conteos al analizar hábitos, metas, red de apoyo y evaluaciones.
+- El ETL se ejecuta mediante el procedimiento de carga de DataMart y registra sus ejecuciones.
+- El script de validación confirmó correspondencia entre las siete tablas de hechos y sus orígenes y 24 verificaciones de integridad referencial sin huérfanos.
 
-El trigger crea todo usuario nuevo con rol `pendiente`. El propietario del proyecto crea o invita al primer usuario administrador desde **Supabase → Authentication → Users** y lo habilita una sola vez desde SQL Editor, utilizando el correo de esa cuenta:
+Última validación disponible: 2,400 evaluaciones clínicas, 2,400 sesiones históricas, 24,066 registros de hábitos, 24,065 hechos de metas, 24,065 hechos de red de apoyo, 800 evaluaciones BRS y 60 evaluaciones PTGI-21. Estos registros son sintéticos y sirven para probar el flujo y los cálculos; no representan resultados de la población universitaria.
 
-```sql
-update public.perfiles_app
-set rol = 'administrador',
-    id_estudiante = null,
-    id_terapeuta = null,
-    nombre_visible = 'Administración ResiliaUNT'
-where id = (
-  select id from auth.users
-  where email = 'CORREO_DEL_PRIMER_ADMINISTRADOR'
-);
-```
+También se encuentra cargada una agenda sintética con próximas sesiones para los 200 estudiantes. Las sesiones futuras conservan el estado Programada y no se contabilizan como sesiones realizadas.
 
-Después de volver a iniciar sesión, el administrador utiliza `/portal/admin` para invitar nuevas cuentas por correo, habilitar perfiles como estudiante o terapeuta, vincularlos con registros institucionales y crear/cerrar asignaciones terapeuta–estudiante. Las asignaciones cerradas conservan su historial. No hay autoasignación de roles desde un formulario público. No promuevas cuentas a administrador salvo personal expresamente autorizado.
+## Identidades sintéticas y autenticación
 
-## Seguridad y datos
+La base conserva 200 perfiles de estudiante y 3 perfiles de terapeuta, todos sintéticos. Las credenciales sintéticas ya aprovisionadas se deben conservar.
 
-- El repositorio no debe contener datos reales, nombres reales, mediciones clínicas, correos, UUID de usuarios, JWT, claves Supabase ni archivos `.env`.
-- `005_seed_demo.sql` solo crea identidades y registros demostrativos sintéticos. No utilizar como evidencia académica ni como datos clínicos.
-- Supabase Auth crea perfiles con rol `pendiente`; tras el bootstrap del primer administrador, las habilitaciones ordinarias se realizan desde `/portal/admin`.
-- Las tablas OLTP y del DataMart tienen RLS. Las consultas privilegiadas de servidor deben comprobar usuario, rol y estudiantes asignados antes de usar la clave `service_role`.
-- No almacenar notas clínicas narrativas, diagnósticos o relatos traumáticos en campos libres de esta primera versión.
-- Antes de producción: revisión de privacidad institucional, consentimiento informado, retención/eliminación, protocolo de incidentes, accesibilidad, autorización de responsables del servicio y revisión profesional de instrumentos.
+El login Azure consulta el procedimiento autorizado de credenciales y verifica hashes scrypt. La sesión se firma en el servidor y el perfil activo se vuelve a comprobar contra Azure SQL en las solicitudes protegidas. Las cookies de sesión son HttpOnly, Secure en producción, SameSite=Lax y tienen una duración de cuatro horas.
 
-## Autenticación Azure SQL en transición
+El acceso por /demo es un flujo distinto de demostración y no equivale al login normal con credenciales Azure. No regenerar cuentas, no volver a aprovisionar contraseñas y no ejecutar scripts de reparación o de carga como parte de una prueba ordinaria.
 
-La autenticación Azure usa el procedimiento `oltp_resiliencia.usp_obtener_credencial`, hashes scrypt y cookies de sesión firmadas. Mientras dure la transición, la pantalla de acceso también conserva una opción explícita para cuentas Supabase anteriores. Las cuentas sintéticas deben recibir contraseñas individuales mediante el script privado de provisión. Consulta [docs/AZURE_SQL_AUTHENTICATION.md](docs/AZURE_SQL_AUTHENTICATION.md) antes de habilitar `AZURE_SQL_APP_ENABLED`.
+## Instalación SQL y operación
 
-La activación permanece apagada por defecto. No retires Supabase ni habilites Azure en Render hasta completar la provisión, las pruebas de estudiante/terapeuta y las verificaciones de acceso por asignación. El acceso Azure con credenciales y el selector de perfiles sintéticos `/demo` son flujos diferentes.
+Los scripts Azure se encuentran en database/azure-sql. Los scripts 001 a 011 ya forman parte de la instalación existente y no deben ejecutarse nuevamente sin una necesidad concreta y una revisión previa.
 
-## Modo de demostración
+Queda una intervención SQL pendiente para habilitar la persistencia de avisos de Nexo y Brújula: database/azure-sql/012_chatbot_alertas.sql. El código web ya contempla esa tabla; sin embargo, la instalación de la tabla en ResiliaUNT_DB todavía no está confirmada. No ejecutar de nuevo la generación sintética ni el ETL para instalar este módulo.
 
-Con `DEMO_MODE_ENABLED=true` y `DEMO_SESSION_SECRET` configurado solo en el servidor, la ruta `/demo` permite entrar como uno de los 200 estudiantes o uno de los tres terapeutas sintéticos, sin crear usuarios en Supabase Auth. La sesión temporal se firma en servidor y caduca a las 4 horas. Cada estudiante ve y modifica solo sus datos; cada terapeuta consulta su cartera activa asignada. No existe identidad demo de administrador. Mantén el modo deshabilitado para entornos con datos reales.
+Azure Data Factory no está desplegado ni configurado. La carga ETL que ya está validada se ejecuta desde SQL Server; ADF queda como posible automatización posterior y no debe documentarse como servicio implementado.
 
-## Chatbots implementados
+## Documentación
 
-- **Nexo:** asistente analítico para terapeutas, con consultas descriptivas del DataMart Azure limitadas a su cartera sintética vigente; las sesiones heredadas Supabase mantienen su contexto anterior.
-- **Brújula:** asistente de acompañamiento para estudiantes, con acceso a sus propios KPI, hábitos, metas y próximas sesiones en Azure; responde con orientación general y derivación ante consultas sensibles.
-- Los avisos de contacto y de prioridad se almacenan en Azure SQL cuando está instalada `database/azure-sql/012_chatbot_alertas.sql`; en Supabase se conserva la tabla heredada `public.chatbot_alertas`.
-- Avisos de contacto y prioridad visibles para el terapeuta asignado. No se guarda el texto de las conversaciones y no se afirma que se haya enviado correo o contacto humano.
-- Configuración de Groq en Render mediante variables privadas documentadas en `.env.example`. Consulta [`docs/CHATBOTS.md`](docs/CHATBOTS.md).
+- docs/IMPLEMENTACION_ACTUAL.md: módulos implementados, pruebas y pendientes.
+- docs/AZURE_SQL_AUTHENTICATION.md: login Azure, sesión y limitaciones actuales.
+- docs/AZURE_SQL_CONEXION.md: configuración de Render y conectividad con Azure SQL.
+- docs/CHATBOTS.md: Nexo, Brújula y tabla de avisos pendiente.
+- database/azure-sql/README.md: orden y propósito de los scripts SQL.
+- docs/GUIA_SUPABASE_RENDER.md: nota de compatibilidad del backend heredado Supabase.
 
-## Módulos implementados en esta primera base
+## Límites antes de un uso real
 
-- Acceso con Supabase Auth y recuperación de contraseña por correo; el usuario nuevo queda con rol `pendiente` hasta habilitación administrativa.
-- Portal estudiante: KPI personales, registro diario de hábitos, metas y consulta de sesiones propias.
-- Portal terapeuta: panel analítico, cartera asignada, Perfil 360 individual, evaluaciones clínicas, valoración de red de apoyo, programación y actualización de estado de sesiones, selección de sala y correlaciones exploratorias hábitos–indicadores (descriptivas, no causales). El panel administrativo también puede consultar el tablero general.
-- Portal administrador: alta de estudiantes, terapeutas y salas; invitaciones por correo; habilitación de perfiles; vinculación de cuentas y administración de asignaciones con historial.
-- Rutas API con validación de entrada, comprobación de rol y alcance; la clave `service_role` permanece en servidor.
-- ETL con UPSERT de dimensiones y refresco transaccional de las cuatro tablas de hechos.
-- Exportación CSV de los KPI y variables complementarias, con agregados y sin identificadores personales.
-- CI en GitHub Actions: instalación, TypeScript, pruebas unitarias, ESLint y build de producción.
+La instalación actual está limitada a datos sintéticos. Antes de incorporar información real se requiere revisión institucional de privacidad y seguridad, consentimiento y base legal, políticas de retención y eliminación, gestión de incidentes, aprobación profesional de instrumentos y evaluación del protocolo de atención. También se deben completar pruebas E2E de login y permisos con las cuentas sintéticas existentes.
 
-La guía paso a paso de Supabase, asignación de perfiles y despliegue en Render está en [`docs/GUIA_SUPABASE_RENDER.md`](docs/GUIA_SUPABASE_RENDER.md).
-
-## Validaciones disponibles
-
-```bash
-npm run typecheck
-npm run lint
-npm test
-npm run build
-```
-
-El workflow de GitHub Actions ejecuta `npm install`, `npm run typecheck`, `npm test`, `npm run lint` y `npm run build` ante cada actualización de `main`. Consulta la pestaña **Actions** para ver el resultado del commit más reciente. El proyecto Supabase `ResiliaUNT` ya contiene el esquema y el seed sintético, y los clientes TypeScript usan `src/lib/supabase/database.types.ts`, generado desde las 23 tablas de aplicación. Todavía falta desplegar en Render, configurar sus variables de entorno, completar el bootstrap del primer administrador y probar el flujo E2E de Auth.
+El limitador actual de intentos de login funciona en memoria por instancia; antes de abrir acceso a cuentas reales se requiere un limitador compartido. No existe un flujo de restablecimiento de contraseña Azure para usuarios finales. No se deben recopilar relatos personales ni notas clínicas narrativas en esta versión.

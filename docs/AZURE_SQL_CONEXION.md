@@ -1,79 +1,65 @@
-# Conexión inicial de ResiliaUNT con Azure SQL
+# Conexión de ResiliaUNT con Azure SQL desde Render
 
-Este documento describe la primera fase de integración. **No migra todavía las consultas funcionales ni la autenticación actual**, que continúan usando Supabase. La conexión Azure SQL se incorpora inicialmente para comprobar conectividad desde el backend de Render sin afectar el portal desplegado.
+## Estado actual — 2 de diciembre de 2026
 
-## Recursos Azure existentes
+La aplicación web está desplegada en Render y Azure SQL está habilitado como backend principal para las sesiones autenticadas por el login Azure.
 
-- Servidor lógico: `sql-resiliaunt1`
-- Host: `sql-resiliaunt1.database.windows.net`
-- Base de datos: `ResiliaUNT_DB`
-- Región: `Chile Central`
-- Puerto: `1433`
-- Cómputo: General Purpose, Serverless, Gen5, máximo 1 vCore
-- Pausa automática: 1 hora
-- Firewall Render Oregon:
-  - `74.220.48.0/24`
-  - `74.220.56.0/24`
+- Servicio Render: resiliaunt
+- URL: https://resiliaunt.onrender.com
+- Repositorio: botstefano/ResiliaUNT, rama main
+- Servidor lógico Azure SQL: sql-resiliaunt1.database.windows.net
+- Base de datos: ResiliaUNT_DB
+- Usuario de aplicación: resilia_api
+- Rol SQL de aplicación: resilia_api_role
 
-Los rangos de firewall son compartidos por Render en Oregon; no representan IP dedicadas exclusivamente a ResiliaUNT.
+La contraseña y demás secretos permanecen únicamente en las variables privadas de Render. No deben copiarse a GitHub, documentos, logs ni conversaciones.
 
-## Variables privadas para Render
+## Variables privadas de aplicación
 
-Añadir en el servicio web `resiliaunt`, sección **Environment**, sin prefijo `NEXT_PUBLIC_`:
+El servicio utiliza las variables privadas de servidor:
+- AZURE_SQL_APP_ENABLED
+- AZURE_SQL_SERVER
+- AZURE_SQL_PORT
+- AZURE_SQL_DATABASE
+- AZURE_SQL_USER
+- AZURE_SQL_PASSWORD
+- AZURE_SQL_ENCRYPT
+- AZURE_SQL_TRUST_SERVER_CERTIFICATE
+- DEMO_SESSION_SECRET
+- AZURE_SQL_HEALTH_TOKEN
 
-| Variable | Valor |
-|---|---|
-| `AZURE_SQL_SERVER` | `sql-resiliaunt1.database.windows.net` |
-| `AZURE_SQL_PORT` | `1433` |
-| `AZURE_SQL_DATABASE` | `ResiliaUNT_DB` |
-| `AZURE_SQL_USER` | `resilia_admin` |
-| `AZURE_SQL_PASSWORD` | Contraseña del administrador SQL definida al crear el servidor |
-| `AZURE_SQL_ENCRYPT` | `true` |
-| `AZURE_SQL_TRUST_SERVER_CERTIFICATE` | `false` |
-| `AZURE_SQL_HEALTH_TOKEN` | Secreto aleatorio largo, creado por el propietario y guardado solo en Render |
+El acceso de aplicación Azure está habilitado en el servicio Render. No cambiar AZURE_SQL_APP_ENABLED a false como parte de una prueba ordinaria. Tampoco reemplazar las variables existentes ni usar el formulario de reemplazo total de variables de entorno.
 
-No pegar la contraseña ni el token en GitHub, código fuente, archivos compartidos o conversaciones. Si la contraseña del administrador no se conserva, restablecerla desde el servidor SQL de Azure y actualizar el valor privado en Render.
+Las variables AZURE_SQL_PASSWORD, DEMO_SESSION_SECRET y AZURE_SQL_HEALTH_TOKEN son secretos privados. Nunca se deben imprimir ni transmitir.
 
-## Prueba protegida
+## Conexión y permisos
 
-Una vez que esta rama esté desplegada en un entorno de prueba con esas variables configuradas, consultar:
+Render conecta a Azure SQL Database mediante el usuario SQL resilia_api y su rol resilia_api_role. El servicio no debe utilizar la cuenta administrativa del servidor como identidad permanente de aplicación.
 
-`GET /api/azure-sql/health`
+Las API Routes usan conexiones desde el backend. Las credenciales SQL no se entregan al navegador. La autorización funcional se verifica en el servidor mediante el perfil de sesión, el rol y la asignación terapeuta-estudiante vigente.
 
-La ruta exige el encabezado:
+## Capacidad y coste
 
-`Authorization: Bearer <AZURE_SQL_HEALTH_TOKEN>`
+La base está configurada como Azure SQL Database Serverless con un máximo de 1 vCore y pausa automática tras una hora de inactividad. Los primeros accesos después de una pausa pueden tardar más mientras se reanuda la capacidad.
 
-Desde PowerShell:
+El servicio Render utiliza el plan Free y una instancia. La aplicación usa conexiones limitadas y libera conexiones inactivas para favorecer la pausa automática de Azure SQL. El plan Free puede suspender temporalmente la instancia web por inactividad; esto no implica que el código haya dejado de estar desplegado.
 
-```powershell
-$headers = @{ Authorization = "Bearer TU_TOKEN_PRIVADO" }
-Invoke-RestMethod -Uri "https://TU_HOST_RENDER/api/azure-sql/health" -Headers $headers
-```
+## Scripts SQL y estado
 
-Resultado esperado:
+Los scripts de instalación están en database/azure-sql. Los scripts 001 a 011 y el ETL forman parte de la instalación existente y sus resultados de validación están documentados en database/azure-sql/README.md y docs/IMPLEMENTACION_ACTUAL.md.
 
-```json
-{
-  "ok": true,
-  "database": "ResiliaUNT_DB",
-  "checkedAt": "..."
-}
-```
+No volver a ejecutar los scripts de generación, reparación, agenda, extensión de hábitos ni el ETL durante una prueba de login. No regenerar las cuentas ni modificar las contraseñas ya creadas.
 
-El endpoint devuelve 401 si el token no coincide, 404 si no se configuró el token y 503 si la conexión SQL falla. No devuelve la contraseña ni el detalle interno del error.
+La única intervención SQL que queda pendiente para habilitar persistencia Azure de avisos de Nexo y Brújula es database/azure-sql/012_chatbot_alertas.sql. Su ejecución crea una tabla de avisos operativos y sus índices/permisos; no vuelve a generar la cohorte ni a reconstruir el DataMart.
 
-## Consideraciones de Serverless
+## Azure Data Factory
 
-- El pool Node mantiene como máximo dos conexiones.
-- El mínimo del pool es cero.
-- Las conexiones inactivas se liberan tras 15 segundos para favorecer la pausa automática de Azure SQL Serverless.
-- Azure solo puede pausar la base cuando no hay sesiones activas ni actividad de CPU atribuible al usuario.
-- Los primeros accesos después de una pausa pueden demorar más mientras Azure reanuda el cómputo.
+Azure Data Factory no está desplegado ni configurado. Actualmente, la carga de DataMart se ejecuta mediante el procedimiento SQL de ETL. ADF puede añadirse posteriormente si se requiere orquestación programada, pero no forma parte del servicio ya publicado.
 
-## Alcance de esta fase
+## Pruebas y estado
 
-1. Verificar la conexión de red desde Render a Azure SQL.
-2. Confirmar autenticación SQL y ejecución de una consulta inocua.
-3. Después de validar, implementar el modelo OLTP, DataMart y ETL definido en el informe dimensional final.
-4. Mantener Supabase como backend funcional hasta terminar la migración y las pruebas; no cambiar producción a medias.
+El despliegue Render del commit 5a604612791f5e3bfd39105cb6a7129fe53a6c96 está en estado LIVE. La compilación de producción finalizó con éxito y la instancia informó que Next.js estaba lista.
+
+La validación SQL confirmó conteos de origen/destino e integridad referencial para los siete hechos del DataMart. La prueba E2E con las cuentas existentes de estudiante y terapeuta todavía debe completarse en navegador.
+
+No usar el estado LIVE como evidencia de que el login ya fue probado con cada perfil. La publicación del código, la conectividad SQL, la validación de datos y la prueba funcional de usuario son controles diferentes.
