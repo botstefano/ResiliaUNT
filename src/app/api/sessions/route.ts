@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getAuthContext } from "@/lib/auth/context";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureSqlPool } from "@/lib/azure-sql/client";
-import { isAzureStudentAssigned } from "@/lib/azure-sql/access";
+import { isAzureStudentAssigned, getAzureVisibleStudentIds, bindIntegerList } from "@/lib/azure-sql/access";
 import sql from "mssql";
 import { refreshDataMart } from "@/lib/supabase/admin";
 
@@ -26,8 +26,11 @@ export async function GET() {
         roleFilter = "AND s.id_estudiante = @studentId";
       } else if (app.profile.rol === "terapeuta") {
         if (!app.profile.id_terapeuta) return NextResponse.json({ error: "Perfil profesional incompleto." }, { status: 403 });
+        const allowedIds = await getAzureVisibleStudentIds(pool, app.profile);
+        if (!allowedIds.length) return NextResponse.json({ sessions: [] });
+        const studentList = bindIntegerList(request, "student", allowedIds);
         request.input("therapistId", sql.Int, app.profile.id_terapeuta);
-        roleFilter = "AND s.id_terapeuta = @therapistId";
+        roleFilter = "AND s.id_terapeuta = @therapistId AND s.id_estudiante IN " + studentList;
       }
       const result = await request.query<{
         id_sesion: number; id_estudiante: number; id_sala: number;
@@ -221,7 +224,17 @@ export async function PATCH(request: Request) {
           UPDATE oltp_resiliencia.sesion_terapia
           SET estado = @state
           OUTPUT INSERTED.id_sesion, INSERTED.estado
-          WHERE id_sesion = @sessionId AND id_terapeuta = @therapistId;
+          WHERE id_sesion = @sessionId
+            AND id_terapeuta = @therapistId
+            AND EXISTS (
+              SELECT 1
+              FROM oltp_resiliencia.terapeuta_estudiante AS a
+              WHERE a.id_terapeuta = @therapistId
+                AND a.id_estudiante = oltp_resiliencia.sesion_terapia.id_estudiante
+                AND a.activo = 1
+                AND a.fecha_inicio <= CONVERT(DATE, SYSUTCDATETIME())
+                AND (a.fecha_fin IS NULL OR a.fecha_fin >= CONVERT(DATE, SYSUTCDATETIME()))
+            );
         `);
       if (!result.recordset.length) return NextResponse.json({ error: "No se encontró una sesión de tu cartera." }, { status: 404 });
       return NextResponse.json({ session: result.recordset[0], datamartRefreshed: false });
