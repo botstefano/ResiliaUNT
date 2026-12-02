@@ -120,7 +120,7 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
           <div className="mt-4 space-y-3">
             {data.networks.length ? data.networks.map((network) => <article key={network.fecha} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3">
               <div><p className="text-sm font-medium">{network.fecha}</p><p className="mt-1 text-xs text-muted">{network.contactos_activos} contactos · {network.interacciones_sociales} interacciones</p></div>
-              <span className={"rounded-full px-2.5 py-1 text-xs " + (network.red_apoyo_activa ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-700")}>{network.red_apoyo_activa ? "Activa" : "No activa"}</span>
+              <span className={"rounded-full px-2.5 py-1 text-xs " + (isAzure ? "bg-canvas text-muted" : network.red_apoyo_activa ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-700")}>{isAzure ? "Nivel: " + (network.nivel_apoyo ?? "Sin dato") : network.red_apoyo_activa ? "Activa" : "No activa"}</span>
             </article>) : <p className="text-sm text-muted">Sin valoraciones registradas.</p>}
           </div>
         </section>
