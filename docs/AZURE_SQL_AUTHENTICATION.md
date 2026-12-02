@@ -62,7 +62,7 @@ No activar \`AZURE_SQL_APP_ENABLED\` hasta cumplir todos estos puntos:
 ## Límites conocidos antes de producción
 
 - El limitador de intentos de inicio de sesión añadido aquí es por instancia y en memoria. Antes de usar cuentas reales se necesita un limitador compartido y persistente.
-- El endpoint de restablecimiento de contraseña de Azure no está incluido. Mientras Azure esté activo, la pantalla indica que el restablecimiento de cuentas sintéticas debe solicitarse al administrador.
+- No hay flujo público de restablecimiento de contraseña Azure. El administrador puede rotar una contraseña sintética individual ejecutando el script con `--rotate-email=correo@demo.invalid` y entregando el CSV actualizado de forma privada.
 - Nexo y Brújula todavía no consumen contexto de Azure SQL.
 - Las escrituras operativas se guardan en OLTP. El DataMart se actualiza mediante ETL, no después de cada escritura; por tanto, los informes reflejan el último ciclo de carga.
 - \`resilia_api_role\` tiene lectura del esquema DataMart completo. La API debe seguir aplicando la identidad y la cartera autorizada en cada consulta. No exponer credenciales SQL al navegador ni permitir conexión directa desde clientes.
