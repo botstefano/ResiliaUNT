@@ -37,7 +37,7 @@ export default async function StudentMobilePage() {
 
         {profile.isDemo && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-            <strong>Perfil sintético de demostración.</strong> La información mostrada es ficticia y se consulta desde " + (backend === "azure" ? "Azure SQL" : "Supabase") + ".
+            <strong>Perfil sintético de demostración.</strong> La información mostrada es ficticia y se consulta desde {backend === "azure" ? "Azure SQL" : "Supabase"}.
           </div>
         )}
 
@@ -77,7 +77,7 @@ export default async function StudentMobilePage() {
 
         {backend === "azure" && <p className="rounded-xl border border-line bg-white p-4 text-xs leading-5 text-muted">El asistente conversacional se habilitará para este backend en una siguiente fase. Los módulos personales siguen disponibles.</p>}
 
-        <p className="px-1 text-[11px] leading-5 text-muted>
+        <p className="px-1 text-[11px] leading-5 text-muted">
           ResiliaUNT es una herramienta de seguimiento y apoyo. No realiza diagnósticos ni sustituye la atención profesional. La información que ves corresponde a tu cuenta.
         </p>
       </div>
