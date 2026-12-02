@@ -13,9 +13,10 @@ type Props = {
   displayName: string;
   isDemo?: boolean;
   isMobileStudent?: boolean;
+  backend?: "azure" | "supabase";
 };
 
-export default function PortalShell({ children, role, displayName, isDemo = false, isMobileStudent = false }: Props) {
+export default function PortalShell({ children, role, displayName, isDemo = false, isMobileStudent = false, backend = "supabase" }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const links = [
@@ -76,10 +77,15 @@ export default function PortalShell({ children, role, displayName, isDemo = fals
             <span className="truncate text-xs text-muted">{displayName}</span>
             <button onClick={signOut} className="flex items-center gap-1 text-xs text-muted"><LogOut size={14} /> Salir</button>
           </div>
+          {backend === "azure" && (role === "estudiante" || role === "terapeuta") && (
+            <div className="mb-5 rounded-xl border border-line bg-white px-4 py-3 text-xs leading-5 text-muted">
+              El asistente conversacional está pendiente de conectarse al backend Azure. Los módulos y datos autorizados del portal sí están disponibles.
+            </div>
+          )}
           {children}
         </div>
       </main>
-      {(role === "estudiante" || role === "terapeuta") && <ChatbotWidget role={role} />}
+      {backend !== "azure" && (role === "estudiante" || role === "terapeuta") && <ChatbotWidget role={role} />}
     </div>
   );
 }
