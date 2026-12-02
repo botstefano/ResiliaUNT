@@ -148,12 +148,16 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
   const isAzure = Array.isArray(data.brs);
   const brsAssessments = data.brsAssessments ?? data.brs ?? [];
   const ptgiAssessments = data.ptgiAssessments ?? [];
-  const brsValidated = (data.brs ?? []).filter((row) => row.estado_evaluacion === "Validada");
+  const brsValidated = (data.brs ?? []).filter((row) =>
+    row.estado_evaluacion === "Validada" && row.puntaje_brs_promedio !== null
+  );
   const ptgiPending = ptgiAssessments.some((row) =>
     row.estado_evaluacion === "Incompleta" && row.id_terapeuta !== null && Number(row.respuestas) === 0
   );
-  const ptgiValidated = ptgiAssessments.filter((row) => row.estado_evaluacion === "Validada");
-  const ptgiAverage = avg(ptgiValidated.map((row) => Number(row.puntaje_total_cpt ?? 0)));
+  const ptgiValidated = ptgiAssessments.filter((row) =>
+    row.estado_evaluacion === "Validada" && row.puntaje_total_cpt !== null
+  );
+  const ptgiAverage = avg(ptgiValidated.map((row) => Number(row.puntaje_total_cpt)));
   const brsAverage = isAzure
     ? avg(brsValidated.map((row) => Number(row.puntaje_brs_promedio)))
     : avg(data.evaluations.map((row) => Number(row.indice_resiliencia ?? 0)));
