@@ -23,6 +23,8 @@ IF OBJECT_ID(N'oltp_resiliencia.registro_diario', N'U') IS NULL
     THROW 51091, 'Falta oltp_resiliencia.registro_diario.', 1;
 IF OBJECT_ID(N'oltp_resiliencia.meta_personal', N'U') IS NULL
     THROW 51092, 'Falta oltp_resiliencia.meta_personal. Ejecute 008_app_backend.sql.', 1;
+IF OBJECT_ID(N'oltp_resiliencia.terapeuta_estudiante', N'U') IS NULL
+    THROW 51094, 'Falta oltp_resiliencia.terapeuta_estudiante. Ejecute 008_app_backend.sql.', 1;
 IF COL_LENGTH(N'oltp_resiliencia.registro_diario', N'contactos_activos') IS NULL
     THROW 51093, 'Falta la columna contactos_activos. Ejecute 008_app_backend.sql.', 1;
 
@@ -172,6 +174,52 @@ BEGIN TRY
        AND (a.fecha_fin IS NULL OR a.fecha_fin>=CONVERT(DATE,SYSUTCDATETIME()))
     INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=c.id_estudiante
     WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+
+    /* Distribuye también las salas de los registros históricos de forma
+       equilibrada por estudiante, rotando Individual, Grupal y Virtual. */
+    ;WITH SalasNumeradas AS (
+        SELECT
+            id_sala,
+            ROW_NUMBER() OVER (ORDER BY id_sala) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.sala_terapia
+        WHERE codigo_sala LIKE 'SYN-SAL-%'
+    ),
+    EvaluacionesNumeradas AS (
+        SELECT
+            c.id_evaluacion,
+            ROW_NUMBER() OVER (PARTITION BY c.id_estudiante ORDER BY c.fecha,c.id_evaluacion) AS numero
+        FROM oltp_resiliencia.evaluacion_clinica c
+        INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=c.id_estudiante
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+    )
+    UPDATE c
+    SET c.id_sala=s.id_sala
+    FROM oltp_resiliencia.evaluacion_clinica c
+    INNER JOIN EvaluacionesNumeradas n ON n.id_evaluacion=c.id_evaluacion
+    INNER JOIN SalasNumeradas s ON s.numero=((n.numero-1)%s.total)+1;
+
+    ;WITH SalasNumeradas AS (
+        SELECT
+            id_sala,
+            ROW_NUMBER() OVER (ORDER BY id_sala) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.sala_terapia
+        WHERE codigo_sala LIKE 'SYN-SAL-%'
+    ),
+    SesionesNumeradas AS (
+        SELECT
+            s.id_sesion,
+            ROW_NUMBER() OVER (PARTITION BY s.id_estudiante ORDER BY s.fecha_hora_inicio,s.id_sesion) AS numero
+        FROM oltp_resiliencia.sesion_terapia s
+        INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+    )
+    UPDATE s
+    SET s.id_sala=room.id_sala
+    FROM oltp_resiliencia.sesion_terapia s
+    INNER JOIN SesionesNumeradas n ON n.id_sesion=s.id_sesion
+    INNER JOIN SalasNumeradas room ON room.numero=((n.numero-1)%room.total)+1;
 
     /* Dos metas personales sintéticas por estudiante. NOT EXISTS impide
        duplicarlas si el script se vuelve a ejecutar. */
