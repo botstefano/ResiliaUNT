@@ -60,7 +60,6 @@ export default function HabitTracker() {
     finally { setSaving(false); }
   }
 
-  const selected = payload?.records.find((row) => String(row.id_habito) === habitId);
   const dailyRecord = payload?.records[0] ?? null;
   const dailyHabit = payload?.habits.find((item) => item.id_habito === dailyRecord?.id_habito);
   const selectedHabit = payload?.habits.find((item) => String(item.id_habito) === habitId);
