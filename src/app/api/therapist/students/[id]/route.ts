@@ -49,13 +49,37 @@ export async function GET(_request: Request, { params }: { params: { id: string 
           ORDER BY fecha DESC, id_evaluacion DESC;
         `),
         makeRequest().query(`
-          SELECT TOP (24) fecha, puntaje_brs_promedio
-          FROM oltp_resiliencia.evaluacion_resiliencia
-          WHERE id_estudiante = @studentId
-            AND estado_evaluacion IN (N'Completa', N'Validada')
-            AND consentimiento_registrado = 1
-            AND puntaje_brs_promedio IS NOT NULL
-          ORDER BY fecha DESC, id_evaluacion_brs DESC;
+          SELECT TOP (24)
+            b.id_evaluacion_brs, b.fecha, b.puntaje_brs_promedio,
+            b.estado_evaluacion, b.consentimiento_registrado,
+            i.version_instrumento,
+            (SELECT COUNT_BIG(*) FROM oltp_resiliencia.detalle_respuesta_brs AS d
+             WHERE d.id_evaluacion_brs = b.id_evaluacion_brs) AS respuestas
+          FROM oltp_resiliencia.evaluacion_resiliencia AS b
+          INNER JOIN oltp_resiliencia.instrumento_evaluacion AS i
+            ON i.id_instrumento = b.id_instrumento
+          WHERE b.id_estudiante = @studentId
+            AND b.estado_evaluacion IN (N'Completa', N'Validada')
+            AND b.consentimiento_registrado = 1
+            AND b.puntaje_brs_promedio IS NOT NULL
+          ORDER BY b.fecha DESC, b.id_evaluacion_brs DESC;
+        `),
+        makeRequest().query(`
+          SELECT TOP (24)
+            c.id_evaluacion_cpt, c.fecha, c.puntaje_total_cpt,
+            c.estado_evaluacion, c.consentimiento_registrado,
+            c.id_terapeuta, i.version_instrumento,
+            (SELECT COUNT_BIG(*) FROM oltp_resiliencia.detalle_respuesta_ptgi AS d
+             WHERE d.id_evaluacion_cpt = c.id_evaluacion_cpt) AS respuestas
+          FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico AS c
+          INNER JOIN oltp_resiliencia.instrumento_evaluacion AS i
+            ON i.id_instrumento = c.id_instrumento
+          WHERE c.id_estudiante = @studentId
+            AND (
+              c.estado_evaluacion IN (N'Completa', N'Validada')
+              OR (c.estado_evaluacion = N'Incompleta' AND c.id_terapeuta IS NOT NULL)
+            )
+          ORDER BY c.fecha DESC, c.id_evaluacion_cpt DESC;
         `),
         makeRequest().query(`
           SELECT TOP (60) r.fecha, h.nombre AS nombre_habito,
@@ -99,6 +123,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         student,
         evaluations: clinical.recordset,
         brs: brs.recordset,
+        brsAssessments: brs.recordset,
+        ptgiAssessments: ptgi.recordset,
         habits: habits.recordset,
         goals: goals.recordset.map((goal) => ({
           ...goal,
