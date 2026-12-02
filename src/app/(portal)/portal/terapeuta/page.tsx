@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import TherapistWorkspace from "./therapist-workspace";
 
 export default async function TherapistPage() {
-  const { profile } = await getAuthContext();
+  const { profile } = await getApplicationContext();
   if (!profile || !["terapeuta", "administrador"].includes(profile.rol)) redirect("/portal");
 
   return (
