@@ -59,7 +59,10 @@ BEGIN TRY
         SELECT 1
         FROM sys.indexes
         WHERE object_id=OBJECT_ID(N'oltp_resiliencia.registro_habito')
-          AND name=N'UX_registro_habito_estudiante_fecha_habito'
+          AND name IN (
+              N'UQ_registro_habito_estudiante_fecha_habito',
+              N'UX_registro_habito_estudiante_fecha_habito'
+          )
     )
     BEGIN
         CREATE UNIQUE INDEX UX_registro_habito_estudiante_fecha_habito
@@ -69,6 +72,8 @@ BEGIN TRY
     /* Migra los datos actuales sin eliminar las columnas ni las filas de origen.
        La restricción diaria anterior garantiza como máximo un registro legacy
        por estudiante y fecha, por eso la operación es idempotente. */
+    DECLARE @FilasMigradas INT=0;
+
     INSERT INTO oltp_resiliencia.registro_habito
         (id_estudiante,fecha,id_habito,intensidad,completado)
     SELECT
@@ -89,7 +94,7 @@ BEGIN TRY
             AND h.id_habito=r.id_habito
       );
 
-    DECLARE @FilasMigradas INT=@@ROWCOUNT;
+    SET @FilasMigradas=@@ROWCOUNT;
 
     GRANT SELECT,INSERT,UPDATE ON OBJECT::oltp_resiliencia.registro_habito TO resilia_api_role;
 
@@ -107,8 +112,15 @@ BEGIN TRY
         @FilasMigradas AS filas_migradas_desde_registro_diario,
         (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_habito) AS total_registros_habito,
         (SELECT COUNT_BIG(DISTINCT id_estudiante) FROM oltp_resiliencia.registro_habito) AS estudiantes_con_habitos,
-        (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_habito
-         GROUP BY id_estudiante,fecha HAVING COUNT_BIG(*)>1) AS dias_con_varios_habitos;
+        (
+            SELECT COUNT_BIG(*)
+            FROM (
+                SELECT id_estudiante,fecha
+                FROM oltp_resiliencia.registro_habito
+                GROUP BY id_estudiante,fecha
+                HAVING COUNT_BIG(*)>1
+            ) AS DiasConVariosHabitos
+        ) AS dias_con_varios_habitos;
 END TRY
 BEGIN CATCH
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
