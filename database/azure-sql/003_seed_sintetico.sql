@@ -34,8 +34,13 @@ BEGIN TRY
         DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1));
     DECLARE @MesInicio DATE = DATEADD(MONTH, -11, @MesFin);
 
-    DECLARE @Nombres TABLE (nombre NVARCHAR(40) NOT NULL);
-    DECLARE @Apellidos TABLE (apellido NVARCHAR(50) NOT NULL);
+    /*
+      Los índices se asignan por número de estudiante, no mediante subconsultas
+      TOP (1) sin correlación. Así cada perfil obtiene una combinación estable
+      y variada de nombres y apellidos en todas las ejecuciones.
+    */
+    DECLARE @Nombres TABLE (nombre_id INT IDENTITY(1,1) PRIMARY KEY, nombre NVARCHAR(40) NOT NULL);
+    DECLARE @Apellidos TABLE (apellido_id INT IDENTITY(1,1) PRIMARY KEY, apellido NVARCHAR(50) NOT NULL);
 
     INSERT INTO @Nombres(nombre) VALUES
         (N'Ana'),(N'María'),(N'Lucía'),(N'Valeria'),(N'Carlos'),(N'Juan'),
@@ -46,6 +51,9 @@ BEGIN TRY
         (N'García'),(N'Rodríguez'),(N'Mendoza'),(N'Flores'),(N'Pérez'),
         (N'Torres'),(N'Ramírez'),(N'Vargas'),(N'Rojas'),(N'Castillo'),
         (N'Ruiz'),(N'Morales'),(N'Vásquez'),(N'Chávez'),(N'Fernández');
+
+    DECLARE @CantidadNombres INT = (SELECT COUNT(*) FROM @Nombres);
+    DECLARE @CantidadApellidos INT = (SELECT COUNT(*) FROM @Apellidos);
 
     /* Catálogos sintéticos */
     INSERT INTO oltp_resiliencia.terapeuta
@@ -117,9 +125,12 @@ BEGIN TRY
         @MesInicio,
         1
     FROM Numeros n
-    CROSS APPLY (SELECT TOP (1) nombre FROM @Nombres ORDER BY NEWID()) nm
-    CROSS APPLY (SELECT TOP (1) apellido FROM @Apellidos ORDER BY NEWID()) ap1
-    CROSS APPLY (SELECT TOP (1) apellido FROM @Apellidos ORDER BY NEWID()) ap2;
+    INNER JOIN @Nombres nm
+        ON nm.nombre_id = ((n.n - 1) % @CantidadNombres) + 1
+    INNER JOIN @Apellidos ap1
+        ON ap1.apellido_id = (((n.n - 1) / @CantidadNombres) % @CantidadApellidos) + 1
+    INNER JOIN @Apellidos ap2
+        ON ap2.apellido_id = ((n.n * 7 - 1) % @CantidadApellidos) + 1;
 
     /* Instrumentos identificados como sintéticos para impedir confusión con versiones aprobadas. */
     DECLARE @IdBRS INT = (
@@ -155,7 +166,7 @@ BEGIN TRY
     CROSS APPLY (SELECT TOP (1) id_sala FROM oltp_resiliencia.sala_terapia ORDER BY NEWID()) s
     WHERE e.codigo_universitario LIKE 'SYN-2026-%';
 
-    /* Una sesión realizada por estudiante y mes. */
+    /* Una sesión realizada por estudiante y mes. DATETIME2 se almacena en UTC: 14:00Z = 09:00 en Lima. */
     ;WITH Meses AS (
         SELECT TOP (12)
             DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
@@ -167,8 +178,8 @@ BEGIN TRY
         e.id_estudiante,
         t.id_terapeuta,
         s.id_sala,
-        DATEADD(HOUR, 9, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0))),
-        DATEADD(MINUTE, 50, DATEADD(HOUR, 9, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0)))),
+        DATEADD(HOUR, 14, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0))),
+        DATEADD(MINUTE, 50, DATEADD(HOUR, 14, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0)))),
         N'Realizada',
         N'Registro sintético para pruebas del sistema'
     FROM oltp_resiliencia.estudiante e
@@ -226,14 +237,30 @@ BEGIN TRY
         INNER JOIN Dias d
             ON d.fecha >= em.mes
            AND d.fecha < DATEADD(MONTH,1,em.mes)
+    ),
+    RegistrosSeleccionados AS (
+        SELECT
+            c.id_estudiante,
+            c.fecha,
+            ROW_NUMBER() OVER (ORDER BY c.id_estudiante,c.fecha) AS registro_orden
+        FROM Candidatos c
+        WHERE c.rn <= c.cantidad
+    ),
+    HabitosNumerados AS (
+        SELECT
+            h.id_habito,
+            ROW_NUMBER() OVER (ORDER BY h.codigo_habito) AS habito_orden,
+            COUNT(*) OVER () AS total_habitos
+        FROM oltp_resiliencia.habito h
+        WHERE h.codigo_habito LIKE 'SYN-HAB-%' AND h.activo=1
     )
     INSERT INTO oltp_resiliencia.registro_diario
         (id_estudiante,fecha,id_habito,intensidad,red_apoyo,dias_registrados,interacciones_sociales)
     OUTPUT inserted.id_registro,inserted.id_estudiante,inserted.fecha
         INTO #RegistrosSeed(id_registro,id_estudiante,fecha)
     SELECT
-        c.id_estudiante,
-        c.fecha,
+        r.id_estudiante,
+        r.fecha,
         h.id_habito,
         CASE ABS(CHECKSUM(NEWID()) % 3)
             WHEN 0 THEN N'Alta'
@@ -246,10 +273,10 @@ BEGIN TRY
             ELSE N'Baja'
         END,
         1,
-        ABS(CHECKSUM(NEWID()) % 9)
-    FROM Candidatos c
-    CROSS APPLY (SELECT TOP (1) id_habito FROM oltp_resiliencia.habito ORDER BY NEWID()) h
-    WHERE c.rn <= c.cantidad;
+        ABS(CONVERT(BIGINT,CHECKSUM(NEWID())) % 9)
+    FROM RegistrosSeleccionados r
+    INNER JOIN HabitosNumerados h
+        ON h.habito_orden = ((r.registro_orden - 1) % h.total_habitos) + 1;
 
     /* Una categoría de meta por cada registro diario; conteos no negativos. */
     INSERT INTO oltp_resiliencia.registro_meta_diaria
