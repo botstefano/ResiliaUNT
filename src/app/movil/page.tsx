@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import StudentDemoLogin from "./student-demo-login";
 
 export const dynamic = "force-dynamic";
 
 export default async function MobileEntryPage({ searchParams }: { searchParams?: { switch?: string } }) {
-  const { user, profile } = await getAuthContext();
+  const { user, profile } = await getApplicationContext();
   const switchingStudent = searchParams?.switch === "1";
 
   if (user && profile?.rol === "estudiante" && profile.id_estudiante && !switchingStudent) {
