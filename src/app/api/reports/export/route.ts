@@ -42,6 +42,7 @@ export async function GET() {
         [],
         ["Variables complementarias", "Valor", "Unidad", "Base de cálculo"],
         ["Registros de hábitos", summary.habitRecordsCount, "Registros", "Registros del DataMart en el período; no representa un porcentaje de cumplimiento"],
+        ["MO-PTG-01 - PTGI-21 global", summary.ptgiAverage, "Escala 0-105", "Medida complementaria separada de BRS; n=" + summary.ptgiCount],
         [],
         ["Nota", "Indicadores descriptivos; no representan diagnósticos ni recomendaciones clínicas."],
         ["Alcance", "La consulta fue limitada por la identidad y las asignaciones del perfil autenticado."],
