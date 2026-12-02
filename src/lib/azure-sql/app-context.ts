@@ -37,7 +37,9 @@ export type ApplicationContext = AzureApplicationContext | SupabaseApplicationCo
 async function getAzureSessionContext(): Promise<AzureApplicationContext | null> {
   if (process.env.AZURE_SQL_APP_ENABLED !== "true") return null;
 
-  const token = cookies().get(AZURE_SESSION_COOKIE)?.value;
+  const cookieStore = cookies();
+  const token = cookieStore.get(AZURE_SESSION_COOKIE)?.value;
+  const isMobileStudent = cookieStore.get("resilia_mobile_student")?.value === "1";
   if (!token) return null;
 
   const claims = verifyDemoSession(token);
@@ -79,7 +81,7 @@ async function getAzureSessionContext(): Promise<AzureApplicationContext | null>
         nombre_visible: student.nombre,
         isDemo: true,
       },
-      isMobileStudent: false,
+      isMobileStudent,
       supabase: null,
     };
   }
@@ -119,7 +121,7 @@ async function getAzureSessionContext(): Promise<AzureApplicationContext | null>
         nombre_visible: therapist.nombre,
         isDemo: true,
       },
-      isMobileStudent: false,
+      isMobileStudent,
       supabase: null,
     };
   }
