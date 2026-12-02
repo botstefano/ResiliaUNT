@@ -78,6 +78,27 @@ async function main() {
     throw new Error("El CSV no contiene las columnas tipo_cuenta, nombre y email.");
   }
 
+  const seenEmails = new Set();
+  const typeCounts = new Map();
+  for (const row of rows.slice(1)) {
+    if (row.length !== rows[0].length) {
+      throw new Error("Una fila del CSV tiene un número de columnas inesperado.");
+    }
+    const email = String(row[emailIndex] ?? "").trim().toLowerCase();
+    const type = String(row[typeIndex] ?? "").trim().toLowerCase();
+    if (!email || seenEmails.has(email)) {
+      throw new Error("El CSV contiene un correo vacío o duplicado. El archivo no se modificó.");
+    }
+    if (type !== "estudiante" && type !== "terapeuta") {
+      throw new Error("El CSV contiene un tipo de cuenta desconocido. El archivo no se modificó.");
+    }
+    seenEmails.add(email);
+    typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1);
+  }
+  if (typeCounts.get("estudiante") !== 200 || typeCounts.get("terapeuta") !== 3) {
+    throw new Error("El CSV debe contener exactamente 200 estudiantes y 3 terapeutas. El archivo no se modificó.");
+  }
+
   const pool = await sql.connect({
     server: process.env.AZURE_SQL_SERVER || "sql-resiliaunt1.database.windows.net",
     port: Number(process.env.AZURE_SQL_PORT || 1433),
@@ -105,15 +126,18 @@ async function main() {
 
     const namesByEmail = new Map();
     for (const account of [...students.recordset, ...therapists.recordset]) {
-      namesByEmail.set(String(account.email).toLowerCase(), String(account.nombre));
+      const email = String(account.email).trim().toLowerCase();
+      if (!email || namesByEmail.has(email)) {
+        throw new Error("Azure SQL devolvió un correo vacío o duplicado para los perfiles sintéticos.");
+      }
+      namesByEmail.set(email, String(account.nombre));
     }
-    if (namesByEmail.size !== 203) {
-      throw new Error("Azure SQL no devolvió exactamente 203 cuentas sintéticas activas.");
+    if (students.recordset.length !== 200 || therapists.recordset.length !== 3 || namesByEmail.size !== 203) {
+      throw new Error("Azure SQL debe devolver 200 estudiantes y 3 terapeutas sintéticos activos.");
     }
 
     const updated = [rows[0]];
     for (const row of rows.slice(1)) {
-      if (row.length !== rows[0].length) throw new Error("Una fila del CSV tiene un número de columnas inesperado.");
       const email = String(row[emailIndex] ?? "").trim().toLowerCase();
       const name = namesByEmail.get(email);
       if (!name) throw new Error("No se pudo asociar una cuenta del CSV con el perfil actual. No se modificó el archivo.");
