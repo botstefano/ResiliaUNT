@@ -131,8 +131,23 @@ async function getAzureSessionContext(): Promise<AzureApplicationContext | null>
 
 /** Azure takes precedence only when an Azure session cookie is present and valid. */
 export async function getApplicationContext(): Promise<ApplicationContext> {
-  const azure = await getAzureSessionContext();
-  if (azure) return azure;
+  const azureCookie = cookies().get(AZURE_SESSION_COOKIE)?.value;
+  if (process.env.AZURE_SQL_APP_ENABLED === "true" && azureCookie) {
+    const azure = await getAzureSessionContext();
+    if (azure) return azure;
+
+    // Fail closed: an invalid or expired Azure cookie must never fall through
+    // to an unrelated Supabase identity that may still exist in the browser.
+    const legacy = await getAuthContext();
+    return {
+      backend: "supabase",
+      pool: null,
+      user: null,
+      profile: null,
+      isMobileStudent: false,
+      supabase: legacy.supabase,
+    };
+  }
 
   const legacy = await getAuthContext();
   return {
