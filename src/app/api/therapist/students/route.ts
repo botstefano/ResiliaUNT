@@ -3,7 +3,6 @@ import { getAuthContext } from "@/lib/auth/context";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureSqlPool } from "@/lib/azure-sql/client";
 import { getAzureVisibleStudentIds, bindIntegerList } from "@/lib/azure-sql/access";
-import sql from "mssql";
 
 export const dynamic = "force-dynamic";
 
