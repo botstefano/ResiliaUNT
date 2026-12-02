@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, BarChart3, CalendarDays, Target } from "lucide-react";
+import { Activity, BarChart3, CalendarDays, ClipboardCheck, Target } from "lucide-react";
 import ChatbotWidget from "@/components/chatbot-widget";
 import MobileSignOutButton from "../mobile-sign-out";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
@@ -12,6 +12,7 @@ const shortcuts = [
   { href: "/portal/habitos", title: "Mis hábitos", description: "Registra y revisa tus actividades.", Icon: Activity },
   { href: "/portal/metas", title: "Mis metas", description: "Organiza tus objetivos y actualiza tus avances.", Icon: Target },
   { href: "/portal/sesiones", title: "Mis sesiones", description: "Consulta la información de tus sesiones.", Icon: CalendarDays },
+  { href: "/portal/evaluaciones", title: "Mis evaluaciones", description: "Consulta las aplicaciones asignadas y su estado.", Icon: ClipboardCheck },
 ];
 
 export default async function StudentMobilePage() {

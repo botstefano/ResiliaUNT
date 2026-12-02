@@ -9,7 +9,34 @@ import { formatSqlDateOnly, formatSqlDateTimePeru } from "@/lib/dates";
 type ProfileData = {
   student: { id_estudiante: number; codigo_universitario: string; nombre_visible: string; ciclo_academico: number | null; turno: string | null };
   evaluations: Array<{ fecha: string; indice_resiliencia?: number; pensamientos_intrusivos: number; periodo_referencia_dias: number; cantidad_sesiones?: number }>;
-  brs?: Array<{ fecha: string; puntaje_brs_promedio: number }>;
+  brs?: Array<{
+    id_evaluacion_brs: number;
+    fecha: string;
+    puntaje_brs_promedio: number;
+    estado_evaluacion: string;
+    consentimiento_registrado: boolean;
+    version_instrumento: string;
+    respuestas: number;
+  }>;
+  brsAssessments?: Array<{
+    id_evaluacion_brs: number;
+    fecha: string;
+    puntaje_brs_promedio: number;
+    estado_evaluacion: string;
+    consentimiento_registrado: boolean;
+    version_instrumento: string;
+    respuestas: number;
+  }>;
+  ptgiAssessments?: Array<{
+    id_evaluacion_cpt: number;
+    fecha: string;
+    puntaje_total_cpt: number | null;
+    estado_evaluacion: string;
+    consentimiento_registrado: boolean;
+    id_terapeuta: number | null;
+    version_instrumento: string;
+    respuestas: number;
+  }>;
   habits: Array<{ fecha: string; nombre_habito: string; intensidad: string; completado: boolean }>;
   goals: Array<{ id_meta: number; categoria: string; descripcion: string; fecha_objetivo: string | null; ultimo_estado: string; fecha_estado: string | null }>;
   networks: Array<{ fecha: string; red_apoyo_activa?: boolean; nivel_apoyo?: string | null; contactos_activos: number; interacciones_sociales: number }>;
@@ -19,26 +46,73 @@ type ProfileData = {
 const avg = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const fmt = (value: number | null, suffix = "") => value === null ? "—" : value.toFixed(1) + suffix;
 
-export default function StudentProfile360({ studentId }: { studentId: string }) {
+export default function StudentProfile360({ studentId, canManage = false }: { studentId: string; canManage?: boolean }) {
   const [data, setData] = useState<ProfileData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [actionMessage, setActionMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+
+  async function reloadProfile() {
+    const response = await fetch("/api/therapist/students/" + encodeURIComponent(studentId), { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "No se pudo abrir el perfil.");
+    setData(result);
+  }
 
   useEffect(() => {
-    fetch("/api/therapist/students/" + encodeURIComponent(studentId), { cache: "no-store" })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "No se pudo abrir el perfil.");
-        setData(result);
-      })
+    reloadProfile()
       .catch((err) => setError(err instanceof Error ? err.message : "Error de conexión."))
       .finally(() => setLoading(false));
   }, [studentId]);
 
+  async function authorizePtgi() {
+    setActionBusy(true);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const response = await fetch("/api/therapist/assessments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: Number(studentId) }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "No se pudo autorizar PTGI-21.");
+      setActionMessage(result.message || "Autorización registrada.");
+      await reloadProfile();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo registrar la autorización.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function validateAssessment(code: "BRS-6" | "PTGI-21", evaluationId: number) {
+    setActionBusy(true);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const response = await fetch("/api/therapist/assessments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, evaluationId }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "No se pudo revisar la evaluación.");
+      setActionMessage(result.message || "Revisión registrada.");
+      await reloadProfile();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo revisar la evaluación.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   const trend = useMemo(() => {
     if (!data) return [];
     const grouped = new Map<string, { resilience: number[]; intrusive: number[] }>();
-    (data.brs ?? []).forEach((row) => {
+    (data.brs ?? []).filter((row) => row.estado_evaluacion === "Validada").forEach((row) => {
       const key = row.fecha.slice(0, 7);
       const item = grouped.get(key) ?? { resilience: [], intrusive: [] };
       item.resilience.push(Number(row.puntaje_brs_promedio));
@@ -72,8 +146,20 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
 
   const latestNetwork = data.networks[0];
   const isAzure = Array.isArray(data.brs);
+  const brsAssessments = data.brsAssessments ?? data.brs ?? [];
+  const ptgiAssessments = data.ptgiAssessments ?? [];
+  const brsValidated = (data.brs ?? []).filter((row) =>
+    row.estado_evaluacion === "Validada" && row.puntaje_brs_promedio !== null
+  );
+  const ptgiPending = ptgiAssessments.some((row) =>
+    row.estado_evaluacion === "Incompleta" && row.id_terapeuta !== null && Number(row.respuestas) === 0
+  );
+  const ptgiValidated = ptgiAssessments.filter((row) =>
+    row.estado_evaluacion === "Validada" && row.puntaje_total_cpt !== null
+  );
+  const ptgiAverage = avg(ptgiValidated.map((row) => Number(row.puntaje_total_cpt)));
   const brsAverage = isAzure
-    ? avg((data.brs ?? []).map((row) => Number(row.puntaje_brs_promedio)))
+    ? avg(brsValidated.map((row) => Number(row.puntaje_brs_promedio)))
     : avg(data.evaluations.map((row) => Number(row.indice_resiliencia ?? 0)));
   const intrusiveAverage = isAzure
     ? avg(data.evaluations.filter((row) => Number(row.periodo_referencia_dias) === 7).map((row) => Number(row.pensamientos_intrusivos)))
@@ -102,9 +188,86 @@ export default function StudentProfile360({ studentId }: { studentId: string }) 
 
       <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
         <h2 className="font-semibold">Tendencia de indicadores</h2>
-        <p className="mt-1 text-xs text-muted">BRS y pensamientos intrusivos se muestran por separado; los períodos de referencia no se mezclan.</p>
+        <p className="mt-1 text-xs text-muted">BRS validada y pensamientos intrusivos se muestran por separado; los períodos de referencia no se mezclan.</p>
         <div className="mt-4"><DashboardChart data={trend} variant={isAzure ? "azure" : "legacy"} /></div>
       </section>
+
+      {isAzure && (
+        <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Instrumentos de evaluación</h2>
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Las respuestas completas requieren revisión profesional antes de incorporarse al DataMart. Esta vista opera únicamente con instrumentos sintéticos de prueba.
+              </p>
+            </div>
+            {canManage && data.student.codigo_universitario.startsWith("SYN-2026-") && (
+              <button type="button" disabled={actionBusy || ptgiPending} onClick={authorizePtgi}
+                className="rounded-xl border border-brand-600 px-3 py-2 text-xs font-semibold text-brand-700 disabled:opacity-50">
+                {ptgiPending ? "PTGI-21 ya autorizada" : "Autorizar PTGI-21"}
+              </button>
+            )}
+          </div>
+
+          {actionMessage && <p role="status" className="mt-4 rounded-lg bg-teal-50 p-3 text-xs text-teal-800">{actionMessage}</p>}
+          {actionError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">{actionError}</p>}
+
+          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+            <div>
+              <h3 className="text-sm font-semibold">BRS-6 · Resiliencia</h3>
+              <p className="mt-1 text-xs text-muted">{brsAssessments.length} aplicaciones registradas</p>
+              <div className="mt-3 space-y-3">
+                {brsAssessments.length ? brsAssessments.map((row) => (
+                  <article key={row.id_evaluacion_brs} className="rounded-xl border border-line p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{formatSqlDateOnly(row.fecha)}</p>
+                      <span className="rounded-full bg-canvas px-2.5 py-1 text-[11px] text-muted">{row.estado_evaluacion}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">{row.version_instrumento} · {row.respuestas}/6 respuestas</p>
+                    <p className="mt-2 text-sm font-semibold tabular-nums">
+                      {row.estado_evaluacion === "Validada" ? Number(row.puntaje_brs_promedio).toFixed(2) + " / 5" : "Pendiente de revisión"}
+                    </p>
+                    {canManage && row.estado_evaluacion === "Completa" && row.consentimiento_registrado && Number(row.respuestas) === 6 && (
+                      <button type="button" disabled={actionBusy} onClick={() => validateAssessment("BRS-6", row.id_evaluacion_brs)}
+                        className="mt-3 rounded-lg bg-brand-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                        Revisar y validar
+                      </button>
+                    )}
+                  </article>
+                )) : <p className="text-xs text-muted">Sin aplicaciones BRS registradas.</p>}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold">PTGI-21 · Crecimiento postraumático</h3>
+              <p className="mt-1 text-xs text-muted">{ptgiAssessments.length} aplicaciones registradas · promedio validado {ptgiAverage === null ? "—" : ptgiAverage.toFixed(1) + " / 105"}</p>
+              <div className="mt-3 space-y-3">
+                {ptgiAssessments.length ? ptgiAssessments.map((row) => (
+                  <article key={row.id_evaluacion_cpt} className="rounded-xl border border-line p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{formatSqlDateOnly(row.fecha)}</p>
+                      <span className="rounded-full bg-canvas px-2.5 py-1 text-[11px] text-muted">{row.estado_evaluacion}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">{row.version_instrumento} · {row.respuestas}/21 respuestas</p>
+                    <p className="mt-2 text-sm font-semibold tabular-nums">
+                      {row.estado_evaluacion === "Validada" ? Number(row.puntaje_total_cpt).toFixed(0) + " / 105" : row.estado_evaluacion === "Incompleta" ? "Autorizada · pendiente de respuesta" : "Pendiente de revisión"}
+                    </p>
+                    {canManage && row.estado_evaluacion === "Completa" && row.consentimiento_registrado && Number(row.respuestas) === 21 && (
+                      <button type="button" disabled={actionBusy} onClick={() => validateAssessment("PTGI-21", row.id_evaluacion_cpt)}
+                        className="mt-3 rounded-lg bg-brand-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                        Revisar y validar
+                      </button>
+                    )}
+                  </article>
+                )) : <p className="text-xs text-muted">Sin aplicaciones PTGI-21 registradas.</p>}
+              </div>
+              <p className="mt-3 text-[11px] leading-5 text-muted">
+                PTGI-21 solo se autoriza de forma individual. No se solicitan relatos del evento ni detalles personales en esta plataforma.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="mt-6 grid gap-5 xl:grid-cols-2">
         <section className="rounded-2xl border border-line bg-white p-5 shadow-soft">
