@@ -41,7 +41,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       if (!student) return NextResponse.json({ error: "No se encontró el estudiante o no tienes acceso." }, { status: 404 });
 
       const makeRequest = () => pool.request().input("studentId", sql.Int, studentId);
-      const [clinical, brs, habits, goals, networks, sessions] = await Promise.all([
+      const [clinical, brs, ptgi, habits, goals, networks, sessions] = await Promise.all([
         makeRequest().query(`
           SELECT TOP (24) fecha, pensamientos_intrusivos, periodo_referencia_dias
           FROM oltp_resiliencia.evaluacion_clinica
