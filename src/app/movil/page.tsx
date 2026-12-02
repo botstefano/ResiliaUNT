@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function MobileEntryPage({ searchParams }: { searchParams?: { switch?: string } }) {
   const { user, profile } = await getApplicationContext();
+  const dataSource = process.env.AZURE_SQL_APP_ENABLED === "true" ? "Azure SQL" : "Supabase";
   const switchingStudent = searchParams?.switch === "1";
 
   if (user && profile?.rol === "estudiante" && profile.id_estudiante && !switchingStudent) {
@@ -33,7 +34,7 @@ export default async function MobileEntryPage({ searchParams }: { searchParams?:
             </p>
           </div>
           {demoEnabled ? (
-            <StudentDemoLogin />
+            <StudentDemoLogin dataSource={dataSource} />
           ) : (
             <div className="rounded-xl bg-canvas p-4">
               <p className="text-sm text-muted">El entorno de demostración no está habilitado en este despliegue.</p>
