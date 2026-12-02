@@ -35,6 +35,17 @@ export default function HabitTracker() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!payload || !habitId) return;
+
+    const existingDailyRecord = payload.records[0];
+    if (existingDailyRecord && Number(existingDailyRecord.id_habito) !== Number(habitId)) {
+      const previousHabit = payload.habits.find((item) => item.id_habito === existingDailyRecord.id_habito);
+      const nextHabit = payload.habits.find((item) => item.id_habito === Number(habitId));
+      const confirmed = window.confirm(
+        `Ya registraste ${previousHabit?.nombre || "otro hábito"} hoy. ¿Deseas reemplazarlo por ${nextHabit?.nombre || "el hábito seleccionado"}? Solo se permite un hábito por día.`
+      );
+      if (!confirmed) return;
+    }
+
     setSaving(true); setMessage("");
     try {
       const response = await fetch("/api/habits", {
@@ -50,6 +61,12 @@ export default function HabitTracker() {
   }
 
   const selected = payload?.records.find((row) => String(row.id_habito) === habitId);
+  const dailyRecord = payload?.records[0] ?? null;
+  const dailyHabit = payload?.habits.find((item) => item.id_habito === dailyRecord?.id_habito);
+  const selectedHabit = payload?.habits.find((item) => String(item.id_habito) === habitId);
+  const replacingDailyRecord = Boolean(
+    dailyRecord && Number(dailyRecord.id_habito) !== Number(habitId)
+  );
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
       <section className="rounded-2xl border border-line bg-white p-6 shadow-soft">
@@ -79,15 +96,19 @@ export default function HabitTracker() {
               <input type="checkbox" checked={completed} onChange={(event) => setCompleted(event.target.checked)} className="h-4 w-4 accent-brand-600" />
               Marcar como completado
             </label>
-            {selected && <p className="text-xs text-muted">Ya existe un registro para este hábito y día. Al guardar se actualizará ese registro.</p>}
-            <button disabled={saving || !payload?.habits.length} className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{saving ? "Guardando..." : "Guardar registro"}</button>
+            {dailyRecord && <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+              {replacingDailyRecord
+                ? `Hoy ya registraste ${dailyHabit?.nombre || "otro hábito"}. Si guardas ${selectedHabit?.nombre || "este hábito"}, reemplazarás el registro del día.`
+                : "Ya existe un registro para este hábito y día. Al guardar se actualizará ese registro."}
+            </p>}
+            <button disabled={saving || !payload?.habits.length} className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{saving ? "Guardando..." : replacingDailyRecord ? "Reemplazar registro" : "Guardar registro"}</button>
           </form>
         )}
         {message && <p role="status" className="mt-4 rounded-lg bg-canvas p-3 text-sm text-muted">{message}</p>}
       </section>
       <section className="rounded-2xl border border-line bg-white p-6 shadow-soft">
         <h2 className="font-semibold">Registros de hoy</h2>
-        <p className="mt-1 text-sm text-muted">Un registro por hábito y fecha.</p>
+        <p className="mt-1 text-sm text-muted">Un registro por estudiante y día.</p>
         <div className="mt-5 space-y-3">
           {(payload?.records ?? []).length ? payload?.records.map((record) => {
             const habit = payload.habits.find((item) => item.id_habito === record.id_habito);
