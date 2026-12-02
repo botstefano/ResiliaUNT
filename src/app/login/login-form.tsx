@@ -4,9 +4,15 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type LoginFormProps = { redirectTo?: string };
+type LoginFormProps = {
+  redirectTo?: string;
+  azureSqlAuthEnabled?: boolean;
+};
 
-export default function LoginForm({ redirectTo = "/portal" }: LoginFormProps) {
+export default function LoginForm({
+  redirectTo = "/portal",
+  azureSqlAuthEnabled = false,
+}: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,11 +24,23 @@ export default function LoginForm({ redirectTo = "/portal" }: LoginFormProps) {
     setError("");
     setLoading(true);
     try {
-      const supabase = createSupabaseBrowserClient();
-      const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-      if (authError) throw authError;
       const safeDestination = redirectTo === "/movil/estudiante" ? "/movil/estudiante" : "/portal";
-      router.replace(safeDestination);
+
+      if (azureSqlAuthEnabled) {
+        const response = await fetch("/api/auth/azure-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, redirectTo: safeDestination }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "No se pudo iniciar sesión.");
+        router.replace(result.destination === "/movil/estudiante" ? "/movil/estudiante" : "/portal");
+      } else {
+        const supabase = createSupabaseBrowserClient();
+        const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+        if (authError) throw authError;
+        router.replace(safeDestination);
+      }
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar sesión.");
@@ -45,10 +63,16 @@ export default function LoginForm({ redirectTo = "/portal" }: LoginFormProps) {
           onChange={(event) => setPassword(event.target.value)}
           className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-brand-500" />
       </div>
-      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      <button disabled={loading} className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60">
-        {loading ? "Ingresando..." : "Ingresar"}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <button type="submit" disabled={loading}
+        className="w-full rounded-xl bg-brand-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
+        {loading ? "Ingresando..." : "Iniciar sesión"}
       </button>
+      {azureSqlAuthEnabled && (
+        <p className="text-xs leading-5 text-muted">
+          El acceso se valida mediante Azure SQL. Las cuentas sintéticas deben tener una contraseña individual provisionada.
+        </p>
+      )}
     </form>
   );
 }
