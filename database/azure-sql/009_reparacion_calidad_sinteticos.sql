@@ -317,6 +317,65 @@ BEGIN TRY
         SELECT 1 FROM oltp_resiliencia.registro_meta r WHERE r.id_meta=m.id_meta
     );
 
+    /* Controles transaccionales: cualquier incumplimiento revierte la reparación. */
+    IF (SELECT COUNT(DISTINCT nombre) FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1)<>200
+        THROW 51100, 'La reparación no produjo 200 nombres sintéticos distintos.', 1;
+
+    IF (SELECT COUNT(DISTINCT r.id_habito)
+        FROM oltp_resiliencia.registro_diario r
+        INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=r.id_estudiante
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%')<>3
+        THROW 51101, 'La reparación no distribuyó los tres hábitos sintéticos.', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM oltp_resiliencia.registro_diario r
+        INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=r.id_estudiante
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+          AND (r.contactos_activos<1 OR r.contactos_activos>6)
+    )
+        THROW 51102, 'Hay registros sintéticos con contactos activos fuera del rango 1-6.', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM oltp_resiliencia.estudiante e
+        OUTER APPLY (
+            SELECT COUNT_BIG(*) AS cantidad
+            FROM oltp_resiliencia.meta_personal m
+            WHERE m.id_estudiante=e.id_estudiante
+              AND m.activa=1
+              AND m.descripcion IN (
+                N'Mantener una rutina semanal de descanso y autocuidado.',
+                N'Organizar un plan semanal para avanzar en las actividades académicas.',
+                N'Reservar tiempo para fortalecer los vínculos de apoyo.',
+                N'Incorporar pausas y actividades de bienestar en la semana.',
+                N'Planificar las actividades prioritarias de cada semana.'
+              )
+        ) metas
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+          AND e.activo=1
+          AND metas.cantidad<2
+    )
+        THROW 51103, 'Al menos un estudiante sintético no tiene dos metas personales.', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM oltp_resiliencia.sesion_terapia s
+        INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+        INNER JOIN oltp_resiliencia.terapeuta_estudiante a
+            ON a.id_estudiante=s.id_estudiante AND a.activo=1
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+          AND (s.id_terapeuta<>a.id_terapeuta OR DATEPART(HOUR,s.fecha_hora_inicio)<>14)
+    )
+        THROW 51104, 'Hay sesiones sintéticas fuera de la cartera o con hora UTC incorrecta.', 1;
+
+    IF (SELECT COUNT(DISTINCT s.id_sala)
+        FROM oltp_resiliencia.sesion_terapia s
+        INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+        WHERE e.codigo_universitario LIKE 'SYN-2026-%')<>3
+        THROW 51105, 'Las sesiones sintéticas no cubren las tres salas.', 1;
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
