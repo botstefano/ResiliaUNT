@@ -53,6 +53,7 @@ async function main() {
 
   let transaction;
   let tempPath;
+  let committed = false;
   try {
     const [studentsResult, therapistsResult] = await Promise.all([
       pool.request().query(
@@ -140,6 +141,7 @@ async function main() {
     }
     await transaction.commit();
     transaction = null;
+    committed = true;
 
     renameSync(tempPath, finalPath);
     tempPath = null;
@@ -151,8 +153,10 @@ async function main() {
     if (transaction) {
       try { await transaction.rollback(); } catch { /* The transaction may already be closed. */ }
     }
-    if (tempPath) {
+    if (tempPath && !committed) {
       try { rmSync(tempPath, { force: true }); } catch { /* Best-effort cleanup. */ }
+    } else if (tempPath && committed) {
+      console.error("Las contraseñas se conservaron en el archivo temporal:", tempPath);
     }
     const code = typeof error === "object" && error !== null && "code" in error
       ? String(error.code)
