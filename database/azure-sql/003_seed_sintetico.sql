@@ -145,11 +145,39 @@ BEGIN TRY
     IF @IdBRS IS NULL OR @IdPTGI IS NULL
         THROW 51002, 'No se encontraron los instrumentos sintéticos. Revise 001_oltp.sql.', 1;
 
-    /* 12 meses completos: una evaluación clínica por estudiante y mes. */
+    /* 12 meses completos: una evaluación clínica por estudiante y mes.
+       Cada evaluación queda vinculada al terapeuta asignado al estudiante. */
     ;WITH Meses AS (
-        SELECT TOP (12)
-            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
-        FROM sys.all_objects
+        SELECT
+            DATEADD(MONTH,n.numero-1,@MesInicio) AS mes,
+            n.numero AS mes_numero
+        FROM (
+            SELECT TOP (12) ROW_NUMBER() OVER (ORDER BY object_id) AS numero
+            FROM sys.all_objects
+        ) n
+    ),
+    Terapeutas AS (
+        SELECT
+            id_terapeuta,
+            ROW_NUMBER() OVER (ORDER BY id_terapeuta) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.terapeuta
+        WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1
+    ),
+    Salas AS (
+        SELECT
+            id_sala,
+            ROW_NUMBER() OVER (ORDER BY id_sala) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.sala_terapia
+        WHERE codigo_sala LIKE 'SYN-SAL-%'
+    ),
+    Estudiantes AS (
+        SELECT
+            id_estudiante,
+            ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS numero
+        FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
     )
     INSERT INTO oltp_resiliencia.evaluacion_clinica
         (id_estudiante,id_terapeuta,id_sala,fecha,pensamientos_intrusivos,periodo_referencia_dias)
@@ -158,19 +186,47 @@ BEGIN TRY
         t.id_terapeuta,
         s.id_sala,
         DATEADD(DAY,14,m.mes),
-        CAST((ABS(CHECKSUM(NEWID())) % 801) / 100.0 AS DECIMAL(6,2)),
+        CAST((ABS(CHECKSUM(NEWID()) % 801) / 100.0 AS DECIMAL(6,2)),
         7
-    FROM oltp_resiliencia.estudiante e
+    FROM Estudiantes e
     CROSS JOIN Meses m
-    CROSS APPLY (SELECT TOP (1) id_terapeuta FROM oltp_resiliencia.terapeuta ORDER BY NEWID()) t
-    CROSS APPLY (SELECT TOP (1) id_sala FROM oltp_resiliencia.sala_terapia ORDER BY NEWID()) s
-    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+    INNER JOIN Terapeutas t ON t.numero=((e.numero-1)%t.total)+1
+    INNER JOIN Salas s ON s.numero=((e.numero+m.mes_numero-2)%s.total)+1;
 
-    /* Una sesión realizada por estudiante y mes. DATETIME2 se almacena en UTC: 14:00Z = 09:00 en Lima. */
+    /* Una sesión realizada por estudiante y mes. DATETIME2 se almacena en UTC:
+       14:00Z equivale a las 09:00 en America/Lima. El terapeuta corresponde
+       a la asignación profesional del estudiante. */
     ;WITH Meses AS (
-        SELECT TOP (12)
-            DATEADD(MONTH, CONVERT(INT,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))-1, @MesInicio) AS mes
-        FROM sys.all_objects
+        SELECT
+            DATEADD(MONTH,n.numero-1,@MesInicio) AS mes,
+            n.numero AS mes_numero
+        FROM (
+            SELECT TOP (12) ROW_NUMBER() OVER (ORDER BY object_id) AS numero
+            FROM sys.all_objects
+        ) n
+    ),
+    Terapeutas AS (
+        SELECT
+            id_terapeuta,
+            ROW_NUMBER() OVER (ORDER BY id_terapeuta) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.terapeuta
+        WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1
+    ),
+    Salas AS (
+        SELECT
+            id_sala,
+            ROW_NUMBER() OVER (ORDER BY id_sala) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.sala_terapia
+        WHERE codigo_sala LIKE 'SYN-SAL-%'
+    ),
+    Estudiantes AS (
+        SELECT
+            id_estudiante,
+            ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS numero
+        FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
     )
     INSERT INTO oltp_resiliencia.sesion_terapia
         (id_estudiante,id_terapeuta,id_sala,fecha_hora_inicio,fecha_hora_fin,estado,observacion_operativa)
@@ -178,15 +234,14 @@ BEGIN TRY
         e.id_estudiante,
         t.id_terapeuta,
         s.id_sala,
-        DATEADD(HOUR, 14, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0))),
-        DATEADD(MINUTE, 50, DATEADD(HOUR, 14, CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0)))),
+        DATEADD(HOUR,14,CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0))),
+        DATEADD(MINUTE,50,DATEADD(HOUR,14,CAST(DATEADD(DAY,20,m.mes) AS DATETIME2(0)))),
         N'Realizada',
         N'Registro sintético para pruebas del sistema'
-    FROM oltp_resiliencia.estudiante e
+    FROM Estudiantes e
     CROSS JOIN Meses m
-    CROSS APPLY (SELECT TOP (1) id_terapeuta FROM oltp_resiliencia.terapeuta ORDER BY NEWID()) t
-    CROSS APPLY (SELECT TOP (1) id_sala FROM oltp_resiliencia.sala_terapia ORDER BY NEWID()) s
-    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+    INNER JOIN Terapeutas t ON t.numero=((e.numero-1)%t.total)+1
+    INNER JOIN Salas s ON s.numero=((e.numero+m.mes_numero-2)%s.total)+1;
 
     /* Entre 5 y 15 registros diarios por estudiante/mes.
        Cada fila representa un hábito por estudiante y fecha (dias_registrados = 1). */
@@ -363,7 +418,21 @@ BEGIN TRY
         NULL,
         N'Completa'
     FROM oltp_resiliencia.estudiante e
-    CROSS APPLY (SELECT TOP (1) id_terapeuta FROM oltp_resiliencia.terapeuta ORDER BY NEWID()) t
+    INNER JOIN (
+        SELECT
+            id_estudiante,
+            ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS numero
+        FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
+    ) orden ON orden.id_estudiante=e.id_estudiante
+    INNER JOIN (
+        SELECT
+            id_terapeuta,
+            ROW_NUMBER() OVER (ORDER BY id_terapeuta) AS numero,
+            COUNT(*) OVER () AS total
+        FROM oltp_resiliencia.terapeuta
+        WHERE codigo_terapeuta LIKE 'SYN-TER-%' AND activo=1
+    ) t ON t.numero=((orden.numero-1)%t.total)+1
     WHERE e.codigo_universitario LIKE 'SYN-2026-%'
       AND RIGHT(e.codigo_universitario,1) IN ('1','2','3');
 
