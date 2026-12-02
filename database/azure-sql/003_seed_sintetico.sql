@@ -470,6 +470,15 @@ BEGIN TRY
     IF (SELECT COUNT_BIG(*) FROM #EstudianteMes)<>2400
         THROW 51011, 'Control de carga: se esperaban 2.400 combinaciones estudiante-mes.', 1;
 
+    IF (SELECT COUNT(DISTINCT nombre) FROM oltp_resiliencia.estudiante
+        WHERE codigo_universitario LIKE 'SYN-2026-%')<>200
+        THROW 51013, 'Control de carga: los 200 estudiantes deben tener nombres sintéticos distintos.', 1;
+
+    IF (SELECT COUNT(DISTINCT r.id_habito)
+        FROM oltp_resiliencia.registro_diario r
+        INNER JOIN #RegistrosSeed seed ON seed.id_registro=r.id_registro)<>3
+        THROW 51014, 'Control de carga: deben aparecer los tres hábitos sintéticos.', 1;
+
     IF EXISTS (
         SELECT em.id_estudiante,em.mes,em.cantidad,COUNT(r.id_registro) AS registros
         FROM #EstudianteMes em
