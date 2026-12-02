@@ -186,7 +186,7 @@ BEGIN TRY
         t.id_terapeuta,
         s.id_sala,
         DATEADD(DAY,14,m.mes),
-        CAST((ABS(CHECKSUM(NEWID()) % 801) / 100.0 AS DECIMAL(6,2)),
+        CAST((ABS(CHECKSUM(NEWID())) % 801) / 100.0 AS DECIMAL(6,2)),
         7
     FROM Estudiantes e
     CROSS JOIN Meses m
