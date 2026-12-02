@@ -90,6 +90,11 @@ export async function POST(request: Request) {
     });
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Datos de sesión inválidos." }, { status: 400 });
+    const startAt = new Date(parsed.data.inicio);
+    if (startAt.getTime() <= Date.now()) {
+      return NextResponse.json({ error: "La sesión debe programarse para una fecha y hora futuras." }, { status: 400 });
+    }
+    const finishAt = new Date(startAt.getTime() + 50 * 60 * 1000);
     try {
       const pool = await getAzureSqlPool();
       const assigned = await isAzureStudentAssigned(pool, app.profile.id_terapeuta, parsed.data.id_estudiante);
@@ -119,22 +124,47 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "La modalidad de la sala no coincide con la modalidad solicitada." }, { status: 400 });
       }
 
+      const conflict = await pool.request()
+        .input("studentId", sql.Int, parsed.data.id_estudiante)
+        .input("therapistId", sql.Int, app.profile.id_terapeuta)
+        .input("roomId", sql.Int, roomId)
+        .input("start", sql.DateTime2, startAt)
+        .input("finish", sql.DateTime2, finishAt)
+        .query<{ id_sesion: number }>(`
+          SELECT TOP (1) id_sesion
+          FROM oltp_resiliencia.sesion_terapia
+          WHERE estado = N'Programada'
+            AND fecha_hora_inicio < @finish
+            AND ISNULL(fecha_hora_fin, DATEADD(MINUTE, 50, fecha_hora_inicio)) > @start
+            AND (
+              id_estudiante = @studentId
+              OR id_terapeuta = @therapistId
+              OR id_sala = @roomId
+            );
+        `);
+      if (conflict.recordset.length) {
+        return NextResponse.json({
+          error: "El estudiante, terapeuta o sala ya tiene una sesión programada en ese horario.",
+        }, { status: 409 });
+      }
+
       const result = await pool.request()
         .input("studentId", sql.Int, parsed.data.id_estudiante)
         .input("therapistId", sql.Int, app.profile.id_terapeuta)
         .input("roomId", sql.Int, roomId)
-        .input("start", sql.DateTime2, new Date(parsed.data.inicio))
+        .input("start", sql.DateTime2, startAt)
+        .input("finish", sql.DateTime2, finishAt)
         .query<{
           id_sesion: number; id_estudiante: number; id_sala: number;
-          inicio: Date; estado: string; modalidad: string; nombre_sala: string; pabellon: string | null;
+          inicio: Date; fin: Date; estado: string; modalidad: string; nombre_sala: string; pabellon: string | null;
         }>(`
           INSERT INTO oltp_resiliencia.sesion_terapia
-            (id_estudiante, id_terapeuta, id_sala, fecha_hora_inicio, estado)
-          VALUES (@studentId, @therapistId, @roomId, @start, N'Programada');
+            (id_estudiante, id_terapeuta, id_sala, fecha_hora_inicio, fecha_hora_fin, estado)
+          VALUES (@studentId, @therapistId, @roomId, @start, @finish, N'Programada');
 
           SELECT TOP (1)
             s.id_sesion, s.id_estudiante, s.id_sala,
-            s.fecha_hora_inicio AS inicio, s.estado,
+            s.fecha_hora_inicio AS inicio, s.fecha_hora_fin AS fin, s.estado,
             CASE WHEN r.modalidad = N'Virtual' THEN N'Virtual' ELSE N'Presencial' END AS modalidad,
             r.nombre_sala, r.pabellon
           FROM oltp_resiliencia.sesion_terapia AS s
@@ -171,6 +201,11 @@ export async function POST(request: Request) {
   });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Datos de sesión inválidos." }, { status: 400 });
+  const startAt = new Date(parsed.data.inicio);
+  if (startAt.getTime() <= Date.now()) {
+    return NextResponse.json({ error: "La sesión debe programarse para una fecha y hora futuras." }, { status: 400 });
+  }
+  const finishAt = new Date(startAt.getTime() + 50 * 60 * 1000);
 
   const { data: assignment } = await supabase.schema("oltp_resiliencia").from("terapeuta_estudiante")
     .select("id_asignacion").eq("id_terapeuta", profile.id_terapeuta)
@@ -186,14 +221,43 @@ export async function POST(request: Request) {
     }
   }
 
+  const { data: nearbySessions, error: nearbyError } = await supabase.schema("oltp_resiliencia")
+    .from("sesion_terapia")
+    .select("id_sesion, id_estudiante, id_terapeuta, id_sala, inicio, fin, estado")
+    .gte("inicio", new Date(startAt.getTime() - 50 * 60 * 1000).toISOString())
+    .lte("inicio", finishAt.toISOString());
+  if (nearbyError) return NextResponse.json({ error: "No se pudo comprobar la disponibilidad de la agenda." }, { status: 400 });
+
+  const startMillis = startAt.getTime();
+  const finishMillis = finishAt.getTime();
+  const hasConflict = (nearbySessions ?? []).some((session) => {
+    if (session.estado !== "Programada") return false;
+    const existingStart = new Date(session.inicio).getTime();
+    const existingEnd = session.fin
+      ? new Date(session.fin).getTime()
+      : existingStart + 50 * 60 * 1000;
+    const overlaps = existingStart < finishMillis && existingEnd > startMillis;
+    const sharesResource =
+      Number(session.id_estudiante) === parsed.data.id_estudiante ||
+      Number(session.id_terapeuta) === profile.id_terapeuta ||
+      (parsed.data.id_sala != null && Number(session.id_sala) === parsed.data.id_sala);
+    return overlaps && sharesResource;
+  });
+  if (hasConflict) {
+    return NextResponse.json({
+      error: "El estudiante, terapeuta o sala ya tiene una sesión programada en ese horario.",
+    }, { status: 409 });
+  }
+
   const { data, error } = await supabase.schema("oltp_resiliencia").from("sesion_terapia").insert({
     id_estudiante: parsed.data.id_estudiante,
     id_terapeuta: profile.id_terapeuta,
     id_sala: parsed.data.id_sala ?? null,
     inicio: parsed.data.inicio,
+    fin: finishAt.toISOString(),
     modalidad: parsed.data.modalidad,
     estado: "Programada",
-  }).select("id_sesion, id_estudiante, id_sala, inicio, estado, modalidad, sala_terapia(id_sala, nombre_sala, pabellon)").single();
+  }).select("id_sesion, id_estudiante, id_sala, inicio, fin, estado, modalidad, sala_terapia(id_sala, nombre_sala, pabellon)").single();
   if (error) return NextResponse.json({ error: "No se pudo programar la sesión." }, { status: 400 });
 
   const datamartRefreshed = await refreshDataMart();
