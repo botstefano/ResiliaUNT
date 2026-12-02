@@ -27,6 +27,7 @@ Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en `master`, con SSMS, Az
 | 7 | `007_seguridad_api.sql` | Roles SQL de mínimo privilegio, vistas sin hashes y permisos de ETL |
 | 8 | `008_app_backend.sql` | Asignaciones profesionales, metas personales y extensión operativa del OLTP |
 | 9 | `009_reparacion_calidad_sinteticos.sql` | Reparación de una cohorte generada con la semilla anterior; alinea registros y refresca DataMart |
+| 10 | `010_agenda_sintetica_futura.sql` | Incorpora próximas sesiones sintéticas para estudiantes que aún no tienen una cita futura; conserva el historial y no refresca el DataMart |
 
 Los archivos contienen instrucciones `GO`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
 
@@ -39,6 +40,8 @@ EXEC etl_resiliencia.usp_cargar_datamart_resiliencia;
 ```
 
 Luego ejecutar `006_validaciones.sql`, `007_seguridad_api.sql` y `008_app_backend.sql`. Para una cohorte creada antes de corregir la semilla, ejecutar después `009_reparacion_calidad_sinteticos.sql`; este último invoca el ETL una vez para actualizar las siete tablas de hechos. El ETL no vuelve a generar ni duplica la carga OLTP sintética.
+
+**Agenda futura:** después de verificar el historial con `009`, se puede ejecutar `010_agenda_sintetica_futura.sql` para crear una cita futura por estudiante sintético que aún no tenga una. Es idempotente, conserva las sesiones anteriores, distribuye citas en días laborables y franjas de 50 minutos, y valida conflictos de terapeuta/sala/estudiante. Las sesiones `Programada` no se contabilizan en `fact_sesion_terapia`; por eso `010` no ejecuta el ETL.
 
 ## Qué crea la carga sintética
 

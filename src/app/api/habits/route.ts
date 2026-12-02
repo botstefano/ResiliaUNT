@@ -73,7 +73,10 @@ export async function GET(request: Request) {
   if (profile.isDemo) habitQuery = habitQuery.like("codigo_habito", "DEMO-HAB-%");
   const [habitsResult, recordsResult] = await Promise.all([
     habitQuery,
-    supabase.schema("oltp_resiliencia").from("registro_habito").select("id_registro_habito, id_habito, fecha, intensidad, completado").eq("id_estudiante", profile.id_estudiante).eq("fecha", date).order("id_habito"),
+    supabase.schema("oltp_resiliencia").from("registro_habito").select("id_registro_habito, id_habito, fecha, intensidad, completado").eq("id_estudiante", profile.id_estudiante).eq("fecha", date)
+      .order("created_at", { ascending: false })
+      .order("id_registro_habito", { ascending: false })
+      .limit(1),
   ]);
   if (habitsResult.error || recordsResult.error) return NextResponse.json({ error: "No se pudieron cargar los hábitos." }, { status: 500 });
   return NextResponse.json({ habits: habitsResult.data ?? [], records: recordsResult.data ?? [], date });
@@ -144,11 +147,42 @@ export async function POST(request: Request) {
   }
 
   const payload = { ...parsed.data, id_estudiante: profile.id_estudiante };
-  const { data, error } = await supabase.schema("oltp_resiliencia").from("registro_habito")
-    .upsert(payload, { onConflict: "id_estudiante,id_habito,fecha" })
-    .select("id_registro_habito, id_habito, fecha, intensidad, completado").single();
-  if (error) return NextResponse.json({ error: "No se pudo guardar el registro. Verifica el catálogo y la configuración RLS." }, { status: 400 });
+
+  // Un único hábito por estudiante y fecha también en el backend Supabase.
+  // Si ya hay filas históricas duplicadas, se actualiza la más reciente sin borrar el historial.
+  const { data: existing, error: existingError } = await supabase.schema("oltp_resiliencia")
+    .from("registro_habito")
+    .select("id_registro_habito")
+    .eq("id_estudiante", profile.id_estudiante)
+    .eq("fecha", parsed.data.fecha)
+    .order("created_at", { ascending: false })
+    .order("id_registro_habito", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingError) {
+    return NextResponse.json({ error: "No se pudo comprobar el registro diario existente." }, { status: 400 });
+  }
+
+  const result = existing
+    ? await supabase.schema("oltp_resiliencia").from("registro_habito")
+        .update({
+          id_habito: parsed.data.id_habito,
+          intensidad: parsed.data.intensidad,
+          completado: parsed.data.completado,
+        })
+        .eq("id_registro_habito", existing.id_registro_habito)
+        .select("id_registro_habito, id_habito, fecha, intensidad, completado")
+        .single()
+    : await supabase.schema("oltp_resiliencia").from("registro_habito")
+        .insert(payload)
+        .select("id_registro_habito, id_habito, fecha, intensidad, completado")
+        .single();
+
+  if (result.error) {
+    return NextResponse.json({ error: "No se pudo guardar el registro. Verifica el catálogo y la configuración RLS." }, { status: 400 });
+  }
 
   const datamartRefreshed = await refreshDataMart();
-  return NextResponse.json({ record: data, datamartRefreshed }, { status: 201 });
+  return NextResponse.json({ record: result.data, datamartRefreshed }, { status: 201 });
 }
