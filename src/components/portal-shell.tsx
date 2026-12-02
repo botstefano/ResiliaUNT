@@ -26,6 +26,7 @@ export default function PortalShell({ children, role, displayName, isDemo = fals
     { href: "/portal/evaluaciones", label: "Mis evaluaciones", icon: ClipboardCheck, show: role === "estudiante" },
     { href: "/portal/sesiones", label: "Mis sesiones", icon: CalendarDays, show: role === "estudiante" || role === "terapeuta" },
     { href: "/portal/terapeuta", label: "Seguimiento", icon: HeartHandshake, show: role === "terapeuta" },
+    { href: "/portal/reportes", label: "Reportes BI", icon: BarChart3, show: role === "terapeuta" || role === "administrador" },
     { href: "/portal/admin", label: "Administración", icon: ShieldCheck, show: role === "administrador" },
   ].filter((item) => item.show);
 
