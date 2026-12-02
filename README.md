@@ -36,12 +36,12 @@ Esta separación evita repetir conteos de metas en cada hábito y evita confundi
 
 ### Definiciones operativas iniciales de KPI
 
-- **KPI 1 — Resiliencia:** promedio del puntaje de la última evaluación disponible por estudiante dentro del período. El rango `0–100` está modelado para la escala de 25 ítems; confirmar instrumento y protocolo local antes de usar datos reales.
-- **KPI 2 — Pensamientos intrusivos:** promedio por estudiante usando su última frecuencia registrada en el período, normalizada a 30 días: `conteo / días_de_referencia × 30`.
-- **KPI 3 — Cumplimiento de metas:** porcentaje de metas cuyo último estado observado dentro del período está marcado como cumplido. Cada meta cuenta una sola vez; las actualizaciones repetidas no inflan el numerador ni el denominador.
-- **KPI 4 — Red de apoyo activa:** porcentaje de estudiantes con valoración registrada en el período cuya última valoración indica `red_apoyo_activa = true`. Cada estudiante cuenta una sola vez en el denominador; las valoraciones repetidas no aumentan su peso. Contactos e interacciones se muestran como variables complementarias y usan también la última valoración disponible por estudiante.
+- **KPI 1 — Resiliencia:** promedio BRS de seis ítems en escala 1–5, invirtiendo los ítems 2, 4 y 6. No se aplican semáforos ni puntos de corte clínicos.
+- **KPI 2 — Pensamientos intrusivos:** promedio diario dentro del período consultado, conservando el número de días de referencia. Solo se comparan observaciones con el mismo período de referencia.
+- **KPI 3 — Cumplimiento de metas:** `metas cumplidas / (metas cumplidas + metas pendientes) × 100`.
+- **KPI 4 — Interacciones sociales:** promedio de interacciones sociales registradas en el período. El nivel percibido de apoyo se presenta como variable complementaria descriptiva.
 
-Las tarjetas de KPI 1–4 muestran una observación por estudiante o por meta, según corresponda. El gráfico mensual resume primero las evaluaciones por estudiante-mes y luego promedia entre estudiantes. Las correlaciones exploratorias de hábitos usan una observación agregada por estudiante, requieren al menos 10 estudiantes emparejados y no permiten inferir causalidad. Estas definiciones deben contrastarse con la rúbrica/instrumento oficial del proyecto antes de usar resultados en un informe institucional.
+Cada hecho conserva su propio grano. Las consultas no unen tablas de hechos entre sí sin agregarlas primero a una granularidad común. Las correlaciones exploratorias de hábitos requieren al menos 10 estudiantes emparejados y no permiten inferir causalidad. BRS y PTGI-21 se conservan como instrumentos distintos; PTGI-21 es una medida complementaria (21 ítems, rango 0–105), no un KPI ni un diagnóstico.
 
 ## Estructura
 
