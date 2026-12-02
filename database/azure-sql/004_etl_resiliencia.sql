@@ -1,3 +1,6 @@
+USE ResiliaUNT_DB;
+GO
+
 /*
   RESILIAUNT — ETL OLTP -> DataMart
   Script: 004_etl_resiliencia.sql
