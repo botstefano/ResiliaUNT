@@ -137,6 +137,42 @@ BEGIN TRY
       AND s.observacion_operativa=N'Registro sintético para pruebas del sistema'
       AND DATEPART(HOUR,s.fecha_hora_inicio)=9;
 
+    /* Las evaluaciones y sesiones existentes se alinean a la cartera
+       profesional actual. Así la agenda del terapeuta refleja las asignaciones
+       de 008 y no un terapeuta aleatorio diferente. */
+    UPDATE ec
+    SET ec.id_terapeuta=a.id_terapeuta
+    FROM oltp_resiliencia.evaluacion_clinica ec
+    INNER JOIN oltp_resiliencia.terapeuta_estudiante a
+        ON a.id_estudiante=ec.id_estudiante
+       AND a.activo=1
+       AND a.fecha_inicio<=CONVERT(DATE,SYSUTCDATETIME())
+       AND (a.fecha_fin IS NULL OR a.fecha_fin>=CONVERT(DATE,SYSUTCDATETIME()))
+    INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=ec.id_estudiante
+    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+
+    UPDATE s
+    SET s.id_terapeuta=a.id_terapeuta
+    FROM oltp_resiliencia.sesion_terapia s
+    INNER JOIN oltp_resiliencia.terapeuta_estudiante a
+        ON a.id_estudiante=s.id_estudiante
+       AND a.activo=1
+       AND a.fecha_inicio<=CONVERT(DATE,SYSUTCDATETIME())
+       AND (a.fecha_fin IS NULL OR a.fecha_fin>=CONVERT(DATE,SYSUTCDATETIME()))
+    INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=s.id_estudiante
+    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+
+    UPDATE c
+    SET c.id_terapeuta=a.id_terapeuta
+    FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico c
+    INNER JOIN oltp_resiliencia.terapeuta_estudiante a
+        ON a.id_estudiante=c.id_estudiante
+       AND a.activo=1
+       AND a.fecha_inicio<=CONVERT(DATE,SYSUTCDATETIME())
+       AND (a.fecha_fin IS NULL OR a.fecha_fin>=CONVERT(DATE,SYSUTCDATETIME()))
+    INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=c.id_estudiante
+    WHERE e.codigo_universitario LIKE 'SYN-2026-%';
+
     /* Dos metas personales sintéticas por estudiante. NOT EXISTS impide
        duplicarlas si el script se vuelve a ejecutar. */
     DECLARE @HoyMeta DATE=CONVERT(DATE,SYSUTCDATETIME());
