@@ -1,7 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- PostgREST schemas are normalized at this server-only boundary. */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAuthContext } from "@/lib/auth/context";
+import { getApplicationContext } from "@/lib/azure-sql/app-context";
+import { getAzureSqlPool } from "@/lib/azure-sql/client";
+import { buildAzureStudentContext, buildAzureTherapistContext } from "@/lib/chatbot/azure-context";
+import { createAzureStudentAlert } from "@/lib/chatbot/azure-alerts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildStudentContext, buildTherapistContext } from "@/lib/chatbot/context";
 import { createStudentAlert } from "@/lib/chatbot/alerts";
@@ -157,33 +160,65 @@ async function handleStudentCrisis(admin: any, studentId: number) {
   };
 }
 
+async function handleStudentCrisisAzure(pool: Awaited<ReturnType<typeof getAzureSqlPool>>, studentId: number) {
+  const alertCreated = await createAzureStudentAlert(pool, studentId, "prioridad_seguridad");
+  const status = alertCreated
+    ? "Se registró un aviso prioritario en el panel profesional. Esto no garantiza una respuesta inmediata, así que busca también apoyo humano ahora."
+    : "No pude registrar el aviso en el sistema. Por favor, busca directamente a una persona adulta de confianza y apoyo presencial.";
+  return {
+    kind: "crisis",
+    reply: "Por favor, acércate ahora a una persona adulta de confianza o a un servicio de salud cercano. Si necesitas ayuda inmediata, solicita apoyo presencial de emergencia.\n\n" + status,
+    alertCreated,
+    showSafetyLinks: true,
+  };
+}
+
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Escribe un mensaje válido de hasta 1,200 caracteres." }, { status: 400 });
 
-  const { user, profile } = await getAuthContext();
+  const app = await getApplicationContext();
+  const { user, profile } = app;
   if (!user) return NextResponse.json({ error: "Debes iniciar sesión para conversar." }, { status: 401 });
   if (!profile || !["estudiante", "terapeuta"].includes(profile.rol)) {
     return NextResponse.json({ error: "Este asistente está disponible únicamente para los portales de estudiante y terapeuta." }, { status: 403 });
   }
   if (profile.rol === "estudiante" && !profile.id_estudiante) return NextResponse.json({ error: "El perfil estudiantil no está vinculado correctamente." }, { status: 403 });
   if (profile.rol === "terapeuta" && !profile.id_terapeuta) return NextResponse.json({ error: "El perfil profesional no está vinculado correctamente." }, { status: 403 });
+  if (app.backend === "azure" && profile.isDemo !== true) {
+    return NextResponse.json({ error: "Esta versión del asistente está habilitada para los perfiles sintéticos actuales." }, { status: 403 });
+  }
 
-  const admin = createSupabaseAdminClient() as any;
+  const admin = app.backend === "supabase" ? createSupabaseAdminClient() as any : null;
   const role = profile.rol as "estudiante" | "terapeuta";
 
   try {
+    let azureStudentContext: Awaited<ReturnType<typeof buildAzureStudentContext>> | null = null;
+    if (app.backend === "azure" && role === "estudiante") {
+      azureStudentContext = await buildAzureStudentContext(app.pool, profile);
+    }
+
     if (role === "estudiante") {
-      const { data: ownStudent, error: ownStudentError } = await admin.schema("oltp_resiliencia").from("estudiante")
-        .select("id_estudiante,codigo_universitario,activo")
-        .eq("id_estudiante", profile.id_estudiante).eq("activo", true)
-        .like("codigo_universitario", "DEMO-%").maybeSingle();
-      if (ownStudentError || !ownStudent) {
-        return NextResponse.json({ error: "Brújula solo está habilitada para perfiles estudiantiles sintéticos activos." }, { status: 403 });
+      if (app.backend === "azure") {
+        if (!azureStudentContext) {
+          return NextResponse.json({ error: "No se pudo validar el perfil estudiantil de Azure SQL." }, { status: 403 });
+        }
+      } else {
+        const { data: ownStudent, error: ownStudentError } = await admin.schema("oltp_resiliencia").from("estudiante")
+          .select("id_estudiante,codigo_universitario,activo")
+          .eq("id_estudiante", profile.id_estudiante).eq("activo", true)
+          .like("codigo_universitario", "DEMO-%").maybeSingle();
+        if (ownStudentError || !ownStudent) {
+          return NextResponse.json({ error: "Brújula solo está habilitada para perfiles estudiantiles sintéticos activos." }, { status: 403 });
+        }
       }
+
       const userText = [parsed.data.message, ...parsed.data.history.filter((m) => m.role === "user").map((m) => m.content)].join("\n");
       if (CRISIS_PATTERNS.some((pattern) => pattern.test(userText))) {
-        return NextResponse.json(await handleStudentCrisis(admin, profile.id_estudiante!));
+        const result = app.backend === "azure"
+          ? await handleStudentCrisisAzure(app.pool, profile.id_estudiante!)
+          : await handleStudentCrisis(admin, profile.id_estudiante!);
+        return NextResponse.json(result);
       }
       if (SENSITIVE_PATTERNS.some((pattern) => pattern.test(userText))) {
         return NextResponse.json({
@@ -194,9 +229,13 @@ export async function POST(request: Request) {
       }
     }
 
-    const context = role === "estudiante"
-      ? await buildStudentContext(admin, profile.id_estudiante!)
-      : await buildTherapistContext(admin, profile.id_terapeuta!);
+    const context = app.backend === "azure"
+      ? role === "estudiante"
+        ? azureStudentContext
+        : await buildAzureTherapistContext(app.pool, profile)
+      : role === "estudiante"
+        ? await buildStudentContext(admin, profile.id_estudiante!)
+        : await buildTherapistContext(admin, profile.id_terapeuta!);
 
     const config = getGroqConfig(role);
     if (!config.apiKey || !config.model) {
