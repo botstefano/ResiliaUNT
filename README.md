@@ -153,7 +153,7 @@ Después de volver a iniciar sesión, el administrador utiliza `/portal/admin` p
 
 ## Autenticación Azure SQL en transición
 
-La autenticación Azure usa el procedimiento `oltp_resiliencia.usp_obtener_credencial`, hashes scrypt y cookies de sesión firmadas. Las cuentas sintéticas deben recibir contraseñas individuales mediante el script privado de provisión. Consulta [docs/AZURE_SQL_AUTHENTICATION.md](docs/AZURE_SQL_AUTHENTICATION.md) antes de habilitar `AZURE_SQL_APP_ENABLED`.
+La autenticación Azure usa el procedimiento `oltp_resiliencia.usp_obtener_credencial`, hashes scrypt y cookies de sesión firmadas. Mientras dure la transición, la pantalla de acceso también conserva una opción explícita para cuentas Supabase anteriores. Las cuentas sintéticas deben recibir contraseñas individuales mediante el script privado de provisión. Consulta [docs/AZURE_SQL_AUTHENTICATION.md](docs/AZURE_SQL_AUTHENTICATION.md) antes de habilitar `AZURE_SQL_APP_ENABLED`.
 
 La activación permanece apagada por defecto. No retires Supabase ni habilites Azure en Render hasta completar la provisión, las pruebas de estudiante/terapeuta y las verificaciones de acceso por asignación. El acceso Azure con credenciales y el selector de perfiles sintéticos `/demo` son flujos diferentes.
 
