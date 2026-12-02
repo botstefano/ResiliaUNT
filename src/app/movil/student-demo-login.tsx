@@ -10,7 +10,7 @@ type StudentProfile = {
   turno: string | null;
 };
 
-export default function StudentDemoLogin() {
+export default function StudentDemoLogin({ dataSource = "Supabase" }: { dataSource?: string }) {
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -109,7 +109,7 @@ export default function StudentDemoLogin() {
         </div>
       )}
       <p className="rounded-xl bg-white p-3 text-xs leading-5 text-muted">
-        Este acceso solo ofrece perfiles de estudiantes. Los perfiles son ficticios y sus registros se consultan desde la base sintética de Supabase.
+        Este acceso solo ofrece perfiles de estudiantes. Los perfiles son ficticios y sus registros se consultan desde la base sintética de {dataSource}.
       </p>
     </section>
   );
