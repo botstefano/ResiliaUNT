@@ -59,11 +59,11 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         `),
         makeRequest().query(`
           SELECT TOP (60) r.fecha, h.nombre AS nombre_habito,
-                 r.intensidad, r.habito_completado AS completado
-          FROM oltp_resiliencia.registro_diario AS r
+                 r.intensidad, r.completado
+          FROM oltp_resiliencia.registro_habito AS r
           INNER JOIN oltp_resiliencia.habito AS h ON h.id_habito = r.id_habito
           WHERE r.id_estudiante = @studentId
-          ORDER BY r.fecha DESC, r.id_registro DESC;
+          ORDER BY r.fecha DESC, r.id_registro_habito DESC;
         `),
         makeRequest().query(`
           SELECT m.id_meta, m.categoria, m.descripcion, m.fecha_objetivo,
