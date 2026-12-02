@@ -148,8 +148,10 @@ export default function TherapistWorkspace({ backend = "supabase" }: { backend?:
             <select id="therapyRoom" value={roomId} required={(isAzure && tab === "clinical") || (tab === "session" && modality !== "Virtual")}
               onChange={(event) => setRoomId(event.target.value)} className="w-full rounded-xl border border-line px-3 py-3">
               <option value="">Selecciona una sala</option>
-              {isAzure ? rooms.filter((room) => modality === "Virtual" ? room.modalidad === "Virtual" : room.modalidad !== "Virtual") : rooms.filter((room) => room.modalidad === modality)
-                .map((room) => <option key={room.id_sala} value={room.id_sala}>{room.nombre_sala} · {room.pabellon || "UNT"} · {room.modalidad}</option>)}
+              {(isAzure
+                ? rooms.filter((room) => modality === "Virtual" ? room.modalidad === "Virtual" : room.modalidad !== "Virtual")
+                : rooms.filter((room) => room.modalidad === modality)
+              ).map((room) => <option key={room.id_sala} value={room.id_sala}>{room.nombre_sala} · {room.pabellon || "UNT"} · {room.modalidad}</option>)}
             </select>
           </div>}
 
