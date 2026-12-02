@@ -8,11 +8,15 @@ import { todayInPeru } from "@/lib/dates";
 
 export type AzureDashboardSummary = DashboardSummary & {
   intrusiveReferenceDays: number | null;
+  ptgiAverage: number | null;
+  ptgiCount: number;
 };
 
 const emptyAzureDashboard: AzureDashboardSummary = {
   ...emptyDashboard,
   intrusiveReferenceDays: null,
+  ptgiAverage: null,
+  ptgiCount: 0,
 };
 
 function dateRange() {
@@ -46,7 +50,7 @@ export async function getAzureDashboardSummary(
     return result.recordset;
   };
 
-  const [brs, clinical, goals, network, habits, brsTrend, clinicalTrend] = await Promise.all([
+  const [brs, clinical, goals, network, habits, brsTrend, clinicalTrend, ptgi] = await Promise.all([
     run<{
       avg_brs: number | string | null; evaluations: number; students: number;
     }>(`
@@ -170,6 +174,21 @@ export async function getAzureDashboardSummary(
         )
       GROUP BY t.anio, t.mes;
     `),
+    run<{ avg_ptgi: number | string | null; evaluations: number }>(`
+      SELECT AVG(CAST(f.puntaje_total_cpt AS DECIMAL(10,2))) AS avg_ptgi,
+             COUNT_BIG(*) AS evaluations
+      FROM datamart_resiliencia.fact_crecimiento_postraumatico AS f
+      INNER JOIN datamart_resiliencia.dim_tiempo AS t
+        ON t.tiempo_key = f.tiempo_key
+      INNER JOIN datamart_resiliencia.dim_estudiante AS d
+        ON d.estudiante_key = f.estudiante_key
+      WHERE t.fecha BETWEEN @periodStart AND @periodEnd
+        AND EXISTS (
+          SELECT 1 FROM oltp_resiliencia.estudiante AS e
+          WHERE e.codigo_universitario = d.codigo_universitario
+            AND e.id_estudiante IN __STUDENT_IDS__
+        );
+    `),
   ]);
 
   const brsRow = brs[0];
@@ -225,5 +244,7 @@ export async function getAzureDashboardSummary(
     habitAssociationStudents: 0,
     trend: [...trendByMonth.values()].sort((a, b) => a.month.localeCompare(b.month)),
     intrusiveReferenceDays: clinicalRow ? Number(clinicalRow.reference_days) : null,
+    ptgiAverage: ptgi[0]?.avg_ptgi == null ? null : Number(ptgi[0].avg_ptgi),
+    ptgiCount: Number(ptgi[0]?.evaluations ?? 0),
   };
 }
