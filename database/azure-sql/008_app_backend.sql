@@ -37,6 +37,17 @@ IF NOT EXISTS (
     ADD CONSTRAINT CK_registro_contactos_activos CHECK (contactos_activos >= 0);
 GO
 
+/* Completa el campo incorporado en esta versión para la cohorte sintética.
+   Se conserva cualquier valor ya registrado distinto de cero. */
+UPDATE r
+SET contactos_activos =
+    1 + (ABS(CONVERT(BIGINT,CHECKSUM(CONCAT(N'SYN-CONTACTS-',r.id_registro)))) % 6)
+FROM oltp_resiliencia.registro_diario r
+INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=r.id_estudiante
+WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+  AND r.contactos_activos=0;
+GO
+
 /* 2. Asignaciones explícitas: un terapeuta activo por estudiante. */
 IF OBJECT_ID(N'oltp_resiliencia.terapeuta_estudiante', N'U') IS NULL
 BEGIN
@@ -139,6 +150,85 @@ BEGIN
         CONSTRAINT CK_registro_meta_estado CHECK (estado IN (N'Cumplida', N'Pendiente'))
     );
 END;
+GO
+
+/* Dos metas personales sintéticas por estudiante, con estado inicial.
+   Los textos son descriptivos y no representan intervenciones clínicas. */
+DECLARE @HoyMeta DATE = CONVERT(DATE,SYSUTCDATETIME());
+
+;WITH EstudiantesNumerados AS (
+    SELECT
+        id_estudiante,
+        ROW_NUMBER() OVER (ORDER BY codigo_universitario) AS orden
+    FROM oltp_resiliencia.estudiante
+    WHERE codigo_universitario LIKE 'SYN-2026-%' AND activo=1
+),
+Propuestas AS (
+    SELECT
+        e.id_estudiante,
+        e.orden,
+        g.numero,
+        CASE (e.orden + g.numero - 2) % 5
+            WHEN 0 THEN N'Autocuidado'
+            WHEN 1 THEN N'Académica'
+            WHEN 2 THEN N'Social'
+            WHEN 3 THEN N'Bienestar'
+            ELSE N'Organización'
+        END AS categoria,
+        CASE (e.orden + g.numero - 2) % 5
+            WHEN 0 THEN N'Mantener una rutina semanal de descanso y autocuidado.'
+            WHEN 1 THEN N'Organizar un plan semanal para avanzar en las actividades académicas.'
+            WHEN 2 THEN N'Reservar tiempo para fortalecer los vínculos de apoyo.'
+            WHEN 3 THEN N'Incorporar pausas y actividades de bienestar en la semana.'
+            ELSE N'Planificar las actividades prioritarias de cada semana.'
+        END AS descripcion
+    FROM EstudiantesNumerados e
+    CROSS JOIN (VALUES (1),(2)) g(numero)
+)
+INSERT INTO oltp_resiliencia.meta_personal
+    (id_estudiante,categoria,descripcion,fecha_creacion,fecha_objetivo,activa)
+SELECT
+    p.id_estudiante,
+    p.categoria,
+    p.descripcion,
+    DATEADD(DAY,-(30 + ((p.orden * 7 + p.numero * 13) % 90)),@HoyMeta),
+    DATEADD(DAY,60,DATEADD(DAY,-(30 + ((p.orden * 7 + p.numero * 13) % 90)),@HoyMeta)),
+    1
+FROM Propuestas p
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM oltp_resiliencia.meta_personal m
+    WHERE m.id_estudiante=p.id_estudiante
+      AND m.categoria=p.categoria
+      AND m.descripcion=p.descripcion
+);
+
+;WITH MetasSinteticas AS (
+    SELECT
+        m.id_meta,
+        m.id_estudiante,
+        m.fecha_creacion,
+        ROW_NUMBER() OVER (PARTITION BY m.id_estudiante ORDER BY m.id_meta) AS numero
+    FROM oltp_resiliencia.meta_personal m
+    INNER JOIN oltp_resiliencia.estudiante e ON e.id_estudiante=m.id_estudiante
+    WHERE e.codigo_universitario LIKE 'SYN-2026-%'
+      AND m.descripcion IN (
+        N'Mantener una rutina semanal de descanso y autocuidado.',
+        N'Organizar un plan semanal para avanzar en las actividades académicas.',
+        N'Reservar tiempo para fortalecer los vínculos de apoyo.',
+        N'Incorporar pausas y actividades de bienestar en la semana.',
+        N'Planificar las actividades prioritarias de cada semana.'
+      )
+)
+INSERT INTO oltp_resiliencia.registro_meta(id_meta,fecha,estado)
+SELECT
+    m.id_meta,
+    DATEADD(DAY,15,m.fecha_creacion),
+    CASE WHEN (m.id_estudiante + m.numero) % 3 = 0 THEN N'Cumplida' ELSE N'Pendiente' END
+FROM MetasSinteticas m
+WHERE NOT EXISTS (
+    SELECT 1 FROM oltp_resiliencia.registro_meta r WHERE r.id_meta=m.id_meta
+);
 GO
 
 IF NOT EXISTS (
