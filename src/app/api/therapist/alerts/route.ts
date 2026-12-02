@@ -4,6 +4,7 @@ import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureVisibleStudentIds, bindIntegerList } from "@/lib/azure-sql/access";
 import { getAzureSqlPool } from "@/lib/azure-sql/client";
 import { todayInPeru } from "@/lib/dates";
+import { calculateEarlyWarningSignals, isPriorityReview } from "@/lib/analytics/early-warning";
 
 export const dynamic = "force-dynamic";
 
@@ -34,13 +35,6 @@ type HabitRow = {
   dias_historicos_90: number | string;
 };
 
-type Signal = {
-  code: "BRS_DESCENSO" | "INTRUSIVOS_7D" | "REGISTRO_HABITOS";
-  title: string;
-  detail: string;
-  referenceDate?: string;
-};
-
 function isoDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 }
@@ -51,13 +45,6 @@ function number(value: number | string | null | undefined): number {
 
 function dateForSql(date: string): Date {
   return new Date(date + "T12:00:00.000Z");
-}
-
-function displayNumber(value: number, decimals = 2): string {
-  return value.toLocaleString("es-PE", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
 }
 
 export async function GET() {
@@ -176,53 +163,23 @@ export async function GET() {
     }
 
     const alerts = students.flatMap((student) => {
-      const signals: Signal[] = [];
       const brsRows = brsByStudent.get(student.codigo_universitario) ?? [];
       const currentBrs = brsRows.find((row) => Number(row.orden) === 1);
       const previousBrs = brsRows.find((row) => Number(row.orden) === 2);
-
-      if (currentBrs && previousBrs) {
-        const currentScore = number(currentBrs.score);
-        const previousScore = number(previousBrs.score);
-        const decline = previousScore - currentScore;
-        if (decline >= 0.5) {
-          signals.push({
-            code: "BRS_DESCENSO",
-            title: "Descenso de resiliencia BRS",
-            detail: "BRS pasó de " + displayNumber(previousScore) + " a " +
-              displayNumber(currentScore) + " (descenso de " + displayNumber(decline) + " puntos).",
-            referenceDate: isoDate(currentBrs.fecha),
-          });
-        }
-      }
-
       const intrusive = intrusiveByStudent.get(student.codigo_universitario);
-      if (intrusive && number(intrusive.promedio_diario) > 5) {
-        signals.push({
-          code: "INTRUSIVOS_7D",
-          title: "Pensamientos intrusivos por encima del umbral provisional",
-          detail: displayNumber(number(intrusive.promedio_diario)) +
-            " por día en la última evaluación con referencia de 7 días.",
-          referenceDate: isoDate(intrusive.fecha),
-        });
-      }
-
       const habit = habitsByStudent.get(student.id_estudiante);
-      if (habit) {
-        const recentDays = number(habit.dias_recientes);
-        const historical90 = number(habit.dias_historicos_90);
-        const historicalPer30 = historical90 / 3;
-        if (historicalPer30 > 0 && recentDays < historicalPer30 * 0.5) {
-          signals.push({
-            code: "REGISTRO_HABITOS",
-            title: "Menor frecuencia de registro de hábitos",
-            detail: recentDays + " días registrados en los últimos 30; por debajo del 50% de la media histórica comparable (" +
-              displayNumber(historicalPer30, 1) + " días por cada 30, calculada sobre los 90 días anteriores).",
-          });
-        }
-      }
+      const historicalPer30 = habit ? number(habit.dias_historicos_90) / 3 : null;
+      const signals = calculateEarlyWarningSignals({
+        currentBrs: currentBrs ? number(currentBrs.score) : null,
+        previousBrs: previousBrs ? number(previousBrs.score) : null,
+        currentBrsDate: currentBrs ? isoDate(currentBrs.fecha) : undefined,
+        intrusiveDailyAverage: intrusive ? number(intrusive.promedio_diario) : null,
+        intrusiveReferenceDate: intrusive ? isoDate(intrusive.fecha) : undefined,
+        recentHabitDays: habit ? number(habit.dias_recientes) : null,
+        historicalHabitDaysPer30: historicalPer30,
+      });
 
-      if (signals.length < 2) return [];
+      if (!isPriorityReview(signals)) return [];
       return [{
         id_estudiante: student.id_estudiante,
         codigo_universitario: student.codigo_universitario,
