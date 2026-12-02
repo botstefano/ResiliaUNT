@@ -9,7 +9,7 @@ const format = (value: number | null, suffix = "") => value === null ? "—" : v
 export default async function PortalHomePage() {
   const app = await getApplicationContext();
   const profile = app.profile;
-  let summary: DashboardSummary & { intrusiveReferenceDays?: number | null } = emptyDashboard;
+  let summary: DashboardSummary & { intrusiveReferenceDays?: number | null; ptgiAverage?: number | null; ptgiCount?: number } = emptyDashboard;
   let loadError = "";
   try {
     if (app.backend === "azure") {
@@ -77,6 +77,16 @@ export default async function PortalHomePage() {
               <p className="mt-1 text-2xl font-semibold">{isAzure ? "—" : format(summary.habitsCompletionPct, "%")}</p>
               <p className="mt-1 text-xs text-muted">{summary.habitRecordsCount} registros de hábitos en el período</p>
             </div>
+            {isAzure && (
+              <>
+                <div className="h-px bg-line" />
+                <div>
+                  <p className="text-sm text-muted">MO-PTG-01 · PTGI-21 global</p>
+                  <p className="mt-1 text-2xl font-semibold">{format(summary.ptgiAverage ?? null)}</p>
+                  <p className="mt-1 text-xs text-muted">Escala 0–105 · {summary.ptgiCount ?? 0} evaluaciones · medida complementaria separada de BRS</p>
+                </div>
+              </>
+            )}
             <div className="rounded-xl bg-canvas p-4 text-xs leading-5 text-muted">Hábitos, contactos e interacciones son variables complementarias, no KPI oficiales. Una asociación estadística no demuestra que un hábito cause un cambio en los otros indicadores.</div>
           </div>
         </section>
