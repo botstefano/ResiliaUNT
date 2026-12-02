@@ -116,6 +116,7 @@ BEGIN
             (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_clinica) +
             (SELECT COUNT_BIG(*) FROM oltp_resiliencia.sesion_terapia WHERE estado=N'Realizada') +
             (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_diario) +
+            (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_habito) +
             (SELECT COUNT_BIG(*) FROM oltp_resiliencia.registro_meta_diaria) +
             (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_resiliencia) +
             (SELECT COUNT_BIG(*) FROM oltp_resiliencia.evaluacion_crecimiento_postraumatico);
@@ -127,6 +128,8 @@ BEGIN
             SELECT CAST(fecha_hora_inicio AS DATE) FROM oltp_resiliencia.sesion_terapia
             UNION
             SELECT fecha FROM oltp_resiliencia.registro_diario
+            UNION
+            SELECT fecha FROM oltp_resiliencia.registro_habito
             UNION
             SELECT r.fecha
             FROM oltp_resiliencia.registro_meta_diaria m
@@ -225,6 +228,9 @@ BEGIN
                 UNION ALL
                 SELECT id_estudiante,fecha
                 FROM oltp_resiliencia.registro_diario
+                UNION ALL
+                SELECT id_estudiante,fecha
+                FROM oltp_resiliencia.registro_habito
                 UNION ALL
                 SELECT id_estudiante,fecha
                 FROM oltp_resiliencia.evaluacion_resiliencia
@@ -360,8 +366,8 @@ BEGIN
             (tiempo_key,estudiante_key,habito_key,intensidad_key,id_registro_oltp,dias_registrados)
         SELECT
             dt.tiempo_key,de.estudiante_key,dh.habito_key,di.intensidad_key,
-            r.id_registro,r.dias_registrados
-        FROM oltp_resiliencia.registro_diario r
+            r.id_registro_habito,CONVERT(TINYINT,1)
+        FROM oltp_resiliencia.registro_habito r
         INNER JOIN datamart_resiliencia.dim_tiempo dt ON dt.fecha=r.fecha
         INNER JOIN oltp_resiliencia.estudiante oe ON oe.id_estudiante=r.id_estudiante
         INNER JOIN datamart_resiliencia.dim_estudiante de
@@ -370,10 +376,7 @@ BEGIN
            AND (de.fecha_fin_vigencia IS NULL OR r.fecha<=de.fecha_fin_vigencia)
         INNER JOIN oltp_resiliencia.habito h ON h.id_habito=r.id_habito
         INNER JOIN datamart_resiliencia.dim_habito dh ON dh.codigo_habito=h.codigo_habito
-        INNER JOIN datamart_resiliencia.dim_intensidad di ON di.nivel=r.intensidad
-        WHERE r.id_habito IS NOT NULL
-          AND r.intensidad IS NOT NULL
-          AND r.dias_registrados=1;
+        INNER JOIN datamart_resiliencia.dim_intensidad di ON di.nivel=r.intensidad;
 
         INSERT INTO datamart_resiliencia.fact_metas
             (tiempo_key,estudiante_key,meta_key,id_meta_diaria_oltp,metas_cumplidas,metas_pendientes)
