@@ -46,8 +46,8 @@ export async function GET(request: Request) {
             id_registro_habito: number; id_habito: number; fecha: string;
             intensidad: string; completado: boolean;
           }>(`
-            SELECT id_registro AS id_registro_habito, id_habito, fecha,
-                   intensidad, habito_completado AS completado
+            SELECT id_registro_habito, id_habito, fecha,
+                   intensidad, completado
             FROM oltp_resiliencia.registro_habito
             WHERE id_estudiante = @studentId AND fecha = @date
             ORDER BY id_habito;
