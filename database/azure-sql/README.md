@@ -57,7 +57,9 @@ Los ítems BRS/PTGI son valores generados aleatoriamente para probar cálculo, v
 
 ## Credenciales sintéticas y usuario de aplicación
 
-El generador no inserta contraseñas ni hashes. El backend aprovisiona contraseñas únicas de prueba, calcula hashes `scrypt` y conserva únicamente `password_hash`. Esta etapa de aprovisionamiento de cuentas debe implementarse en el backend y probarse antes de migrar la autenticación.
+El generador no inserta contraseñas ni hashes. El backend aprovisiona contraseñas únicas de prueba, calcula hashes `scrypt` y conserva únicamente `password_hash`. Las contraseñas iniciales se entregan mediante un CSV local privado, nunca en GitHub ni en el chat.
+
+Cuando se ejecuta `009_reparacion_calidad_sinteticos.sql`, los nombres del OLTP cambian para corregir la cohorte. Para mantener actualizados los nombres de presentación del CSV sin alterar las contraseñas, existe `scripts/refresh-synthetic-credential-names.mjs`: recibe la ruta del CSV privado, consulta las vistas de cuentas mediante `resilia_api`, valida las 203 identidades y actualiza únicamente la columna `nombre`. Cierra Excel u otro programa que tenga abierto el CSV antes de ejecutar la utilidad. No imprime el contenido ni regenera contraseñas.
 
 El archivo `007_seguridad_api.sql` crea los roles `resilia_api_role` y `resilia_etl_role`, además de vistas administrativas que no muestran hashes y procedimientos para crear/actualizar perfiles sin dar acceso directo a las columnas restringidas. Después de ejecutar ese script, debe crearse el usuario contenido `resilia_api` con una contraseña privada y agregarse a `resilia_api_role`. No se debe utilizar `resilia_admin` como usuario permanente de la aplicación. Los secretos no se guardan en GitHub ni se comparten por chat.
 
