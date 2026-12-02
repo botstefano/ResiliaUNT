@@ -11,6 +11,8 @@ export type DemoSessionClaims = {
   id_terapeuta: number | null;
   nombre_visible: string;
   exp: number;
+  /** Missing means the legacy synthetic selector session. */
+  session_type?: "demo" | "authenticated";
 };
 
 function getSecret(): string {
@@ -38,6 +40,8 @@ export function verifyDemoSession(token: string): DemoSessionClaims | null {
     if (!claims || !["estudiante", "terapeuta"].includes(claims.role)) return null;
     if (typeof claims.exp !== "number" || claims.exp <= Math.floor(Date.now() / 1000)) return null;
     if (typeof claims.nombre_visible !== "string" || !claims.nombre_visible) return null;
+    if (claims.session_type !== undefined &&
+      !["demo", "authenticated"].includes(claims.session_type)) return null;
     if (claims.role === "estudiante" &&
       (!Number.isSafeInteger(claims.id_estudiante) || (claims.id_estudiante ?? 0) <= 0 || claims.id_terapeuta !== null)) return null;
     if (claims.role === "terapeuta" &&

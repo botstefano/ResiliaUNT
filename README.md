@@ -2,43 +2,46 @@
 
 Sistema web para el seguimiento académico de resiliencia psicológica y crecimiento postraumático de estudiantes de **Ingeniería de Sistemas de la Universidad Nacional de Trujillo (UNT)** que reciben atención en el servicio oficial de terapia considerado por el proyecto.
 
-> **Estado del repositorio:** base funcional conectada a Supabase y desplegada en Render, con datos exclusivamente sintéticos. La integración de los chatbots Nexo y Brújula se documenta en [docs/CHATBOTS.md](docs/CHATBOTS.md). Las pruebas E2E de conversación con Groq deben completarse con las claves/modelos del propietario.
+> **Estado del repositorio:** aplicación desplegada en Render con backend Supabase operativo y una integración Azure SQL en transición. Azure SQL ya contiene el OLTP, el DataMart sintético, ETL, vistas, permisos y asignaciones; Render también cuenta con la conexión SQL verificada. La activación de Azure para los portales se controla mediante `AZURE_SQL_APP_ENABLED` y debe realizarse solo después de provisionar credenciales y completar las pruebas funcionales. Los datos son exclusivamente sintéticos. La integración de Nexo y Brújula con contexto Azure permanece pendiente.
 
 ## Alcance acordado
 
 - Portales de uso: **Estudiante** y **Terapeuta**, más un espacio administrativo protegido para gestión de cuentas y asignaciones.
 - Los cuatro indicadores oficiales se mantienen separados de las variables explicativas:
-  1. Índice de resiliencia (escala CD-RISC, sujeto a confirmar la versión e instrumento aplicado).
+  1. Resiliencia (BRS, 6 ítems, escala 1–5; ítems 2, 4 y 6 invertidos; sin semáforos clínicos).
   2. Frecuencia de pensamientos intrusivos.
   3. Cumplimiento de metas personales.
   4. Red de apoyo activa.
 - Los hábitos son variables de seguimiento/análisis, no un quinto KPI oficial.
-- Arquitectura actual: Next.js 14 + React + Tailwind, API Routes, Supabase PostgreSQL/Auth y visualizaciones Recharts. Render se considera como hosting de la aplicación. Azure/Power BI quedan fuera de esta fase.
+- Arquitectura en transición: Next.js 14 + React + Tailwind, API Routes y visualizaciones Recharts, alojados en Render. Supabase sigue operativo como backend anterior; Azure SQL Serverless contiene el nuevo OLTP y DataMart, con rutas de aplicación preparadas para activarse de forma controlada. No se debe retirar Supabase hasta completar pruebas y migración. Power BI queda como posible herramienta posterior.
 - Los asistentes Nexo (terapeuta) y Brújula (estudiante) ofrecen analítica descriptiva y orientación de uso, respectivamente. No diagnostican, no recomiendan tratamientos ni toman decisiones clínicas.
 
 ## Modelo de datos y decisiones de granularidad
 
-Se mantienen las ocho dimensiones del planteamiento: tiempo, estudiante, terapeuta, sala de terapia, hábito, intensidad, categoría de meta y estado de red de apoyo.
+El DataMart final utiliza nueve dimensiones: tiempo, estudiante, terapeuta, sala de terapia, hábito, intensidad, categoría de meta, red de apoyo e instrumento.
 
-El DataMart contiene **cuatro hechos**, no tres, porque las metas y la evaluación de red de apoyo tienen granos diferentes:
+El DataMart final contiene **siete tablas de hechos**, con granos independientes para evitar multiplicar conteos al cruzar medidas:
 
 | Hecho | Grano | Propósito |
 |---|---|---|
 | `fact_evaluacion_clinica` | Una evaluación por estudiante y fecha | Resiliencia y pensamientos intrusivos |
 | `fact_registro_habitos` | Un hábito por estudiante y fecha | Variable explicativa de seguimiento |
-| `fact_seguimiento_meta` | Una observación de una meta por fecha | Cumplidas / pendientes |
-| `fact_red_apoyo` | Una evaluación de red por estudiante y fecha | Red activa, contactos e interacciones |
+| `fact_metas` | Un registro diario por estudiante y categoría de meta | Cumplidas / pendientes |
+| `fact_red_apoyo` | Un registro diario por estudiante | Nivel percibido, contactos e interacciones |
+| `fact_sesion_terapia` | Una sesión realizada | Actividad del servicio |
+| `fact_evaluacion_resiliencia` | Una BRS completa por estudiante, fecha y versión | KPI 1 BRS |
+| `fact_crecimiento_postraumatico` | Un PTGI-21 completo por estudiante, fecha y versión | Medida complementaria MO-PTG-01 |
 
 Esta separación evita repetir conteos de metas en cada hábito y evita confundir cantidad de interacciones con existencia de una red de apoyo activa.
 
 ### Definiciones operativas iniciales de KPI
 
-- **KPI 1 — Resiliencia:** promedio del puntaje de la última evaluación disponible por estudiante dentro del período. El rango `0–100` está modelado para la escala de 25 ítems; confirmar instrumento y protocolo local antes de usar datos reales.
-- **KPI 2 — Pensamientos intrusivos:** promedio por estudiante usando su última frecuencia registrada en el período, normalizada a 30 días: `conteo / días_de_referencia × 30`.
-- **KPI 3 — Cumplimiento de metas:** porcentaje de metas cuyo último estado observado dentro del período está marcado como cumplido. Cada meta cuenta una sola vez; las actualizaciones repetidas no inflan el numerador ni el denominador.
-- **KPI 4 — Red de apoyo activa:** porcentaje de estudiantes con valoración registrada en el período cuya última valoración indica `red_apoyo_activa = true`. Cada estudiante cuenta una sola vez en el denominador; las valoraciones repetidas no aumentan su peso. Contactos e interacciones se muestran como variables complementarias y usan también la última valoración disponible por estudiante.
+- **KPI 1 — Resiliencia:** promedio BRS de seis ítems en escala 1–5, invirtiendo los ítems 2, 4 y 6. No se aplican semáforos ni puntos de corte clínicos.
+- **KPI 2 — Pensamientos intrusivos:** promedio diario dentro del período consultado, conservando el número de días de referencia. Solo se comparan observaciones con el mismo período de referencia.
+- **KPI 3 — Cumplimiento de metas:** `metas cumplidas / (metas cumplidas + metas pendientes) × 100`.
+- **KPI 4 — Interacciones sociales:** promedio de interacciones sociales registradas en el período. El nivel percibido de apoyo se presenta como variable complementaria descriptiva.
 
-Las tarjetas de KPI 1–4 muestran una observación por estudiante o por meta, según corresponda. El gráfico mensual resume primero las evaluaciones por estudiante-mes y luego promedia entre estudiantes. Las correlaciones exploratorias de hábitos usan una observación agregada por estudiante, requieren al menos 10 estudiantes emparejados y no permiten inferir causalidad. Estas definiciones deben contrastarse con la rúbrica/instrumento oficial del proyecto antes de usar resultados en un informe institucional.
+Cada hecho conserva su propio grano. Las consultas no unen tablas de hechos entre sí sin agregarlas primero a una granularidad común. Las correlaciones exploratorias de hábitos requieren al menos 10 estudiantes emparejados y no permiten inferir causalidad. BRS y PTGI-21 se conservan como instrumentos distintos; PTGI-21 es una medida complementaria (21 ítems, rango 0–105), no un KPI ni un diagnóstico.
 
 ## Estructura
 
@@ -147,6 +150,12 @@ Después de volver a iniciar sesión, el administrador utiliza `/portal/admin` p
 - Las tablas OLTP y del DataMart tienen RLS. Las consultas privilegiadas de servidor deben comprobar usuario, rol y estudiantes asignados antes de usar la clave `service_role`.
 - No almacenar notas clínicas narrativas, diagnósticos o relatos traumáticos en campos libres de esta primera versión.
 - Antes de producción: revisión de privacidad institucional, consentimiento informado, retención/eliminación, protocolo de incidentes, accesibilidad, autorización de responsables del servicio y revisión profesional de instrumentos.
+
+## Autenticación Azure SQL en transición
+
+La autenticación Azure usa el procedimiento `oltp_resiliencia.usp_obtener_credencial`, hashes scrypt y cookies de sesión firmadas. Mientras dure la transición, la pantalla de acceso también conserva una opción explícita para cuentas Supabase anteriores. Las cuentas sintéticas deben recibir contraseñas individuales mediante el script privado de provisión. Consulta [docs/AZURE_SQL_AUTHENTICATION.md](docs/AZURE_SQL_AUTHENTICATION.md) antes de habilitar `AZURE_SQL_APP_ENABLED`.
+
+La activación permanece apagada por defecto. No retires Supabase ni habilites Azure en Render hasta completar la provisión, las pruebas de estudiante/terapeuta y las verificaciones de acceso por asignación. El acceso Azure con credenciales y el selector de perfiles sintéticos `/demo` son flujos diferentes.
 
 ## Modo de demostración
 
