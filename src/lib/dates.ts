@@ -14,7 +14,7 @@ export function todayInPeru(): string {
 export function formatSqlDateOnly(value: string | null | undefined): string {
   if (!value) return "—";
   const datePart = value.slice(0, 10);
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(datePart);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
   if (!match) return value;
   const stableDate = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
   return new Intl.DateTimeFormat("es-PE", {
