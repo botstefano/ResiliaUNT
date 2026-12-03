@@ -133,7 +133,7 @@ export async function POST() {
             sendEmailJsTestNotification({
               subject: "Confirmación de solicitud de contacto · ResiliaUNT",
               title: "Hemos recibido tu solicitud",
-              message: `Hola ${assigned.estudiante},\n\nHemos recibido tu solicitud de contacto con ${assigned.terapeuta}. Tu solicitud quedó registrada en ResiliaUNT para que tu terapeuta asignado pueda revisarla desde Nexo, en «Avisos de seguimiento».\n\nEste es un correo automático de confirmación enviado al buzón de pruebas.`,
+              message: `Hemos recibido tu solicitud de contacto, ${assigned.estudiante}, con tu terapeuta asignado, ${assigned.terapeuta}. Tu solicitud quedó registrada en ResiliaUNT para que pueda revisarla desde Nexo, en «Avisos de seguimiento». Este es un correo automático de confirmación enviado al buzón de pruebas.`,
               notification_type: "solicitud_contacto_estudiante",
             }),
           ]);
@@ -232,7 +232,7 @@ export async function PATCH(request: Request) {
         studentEmailStatus = await sendEmailJsTestNotification({
           subject: "Actualización de solicitud de contacto · ResiliaUNT",
           title: "Actualización de tu solicitud",
-          message: `Hola ${notificationContext.estudiante},\n\nEl aviso de tu solicitud de contacto con ${notificationContext.terapeuta} fue marcado como atendido en ResiliaUNT. Esto actualiza el estado del aviso en el sistema; no significa por sí solo que ya se haya realizado una sesión. Si necesitas coordinar una conversación, utiliza los canales de atención de la Sala de Terapia de la UNT.\n\nEste es un correo automático de prueba.`,
+          message: `El aviso de tu solicitud de contacto, ${notificationContext.estudiante}, con ${notificationContext.terapeuta} fue marcado como atendido en ResiliaUNT. Esta actualización corresponde al estado del aviso en el sistema; no confirma por sí sola que ya se haya realizado una sesión. Si necesitas coordinar una conversación, utiliza los canales de atención de la Sala de Terapia de la UNT. Este es un correo automático de prueba.`,
           notification_type: "solicitud_contacto_atendida_estudiante",
         });
       }
