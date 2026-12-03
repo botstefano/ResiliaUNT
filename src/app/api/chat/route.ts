@@ -208,7 +208,8 @@ async function handleStudentCrisis(admin: any, studentId: number) {
 async function handleStudentCrisisAzure(pool: Awaited<ReturnType<typeof getAzureSqlPool>>, studentId: number) {
   let alertCreated = false;
   try {
-    alertCreated = await createAzureStudentAlert(pool, studentId, "prioridad_seguridad");
+    const alertResult = await createAzureStudentAlert(pool, studentId, "prioridad_seguridad");
+    alertCreated = alertResult.saved;
   } catch (error) {
     // La orientación al estudiante no debe desaparecer si el almacenamiento de avisos aún no está instalado.
     console.error("No se pudo registrar el aviso prioritario en Azure SQL:", error);

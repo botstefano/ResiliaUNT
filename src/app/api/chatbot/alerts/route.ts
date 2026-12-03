@@ -11,6 +11,8 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createStudentAlert } from "@/lib/chatbot/alerts";
 import { todayInPeru } from "@/lib/dates";
+import sql from "mssql";
+import { sendEmailJsTestNotification } from "@/lib/email/emailjs";
 
 export const dynamic = "force-dynamic";
 
@@ -88,11 +90,57 @@ export async function POST() {
       return NextResponse.json({ error: "Solo un estudiante sintético puede solicitar contacto." }, { status: 403 });
     }
     try {
-      const created = await createAzureStudentAlert(app.pool, app.profile.id_estudiante, "solicitud_contacto");
-      if (!created) {
+      const alertResult = await createAzureStudentAlert(app.pool, app.profile.id_estudiante, "solicitud_contacto");
+      if (!alertResult.saved) {
         return NextResponse.json({ error: "No se encontró una asignación activa para registrar el aviso. Contacta directamente con tu servicio de atención." }, { status: 409 });
       }
-      return NextResponse.json({ ok: true, message: "Aviso registrado en el panel del profesional asignado." });
+      if (!alertResult.created) {
+        return NextResponse.json({
+          ok: true,
+          message: "Ya existe una solicitud pendiente reciente. No se envió un correo duplicado.",
+          emailStatus: "duplicate",
+        });
+      }
+      let emailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> = "not_configured";
+      try {
+        const contact = await app.pool.request()
+          .input("studentId", sql.Int, app.profile.id_estudiante)
+          .input("today", sql.Date, new Date(todayInPeru() + "T12:00:00.000Z"))
+          .query<{ estudiante: string; codigo: string; terapeuta: string }>([
+            "SELECT TOP (1) e.nombre AS estudiante, e.codigo_universitario AS codigo,",
+            "t.nombre AS terapeuta",
+            "FROM oltp_resiliencia.terapeuta_estudiante AS a",
+            "INNER JOIN oltp_resiliencia.estudiante AS e ON e.id_estudiante = a.id_estudiante",
+            "INNER JOIN oltp_resiliencia.terapeuta AS t ON t.id_terapeuta = a.id_terapeuta",
+            "WHERE a.id_estudiante = @studentId AND a.activo = 1",
+            "AND a.fecha_inicio <= @today AND (a.fecha_fin IS NULL OR a.fecha_fin >= @today)",
+            "AND e.activo = 1 AND e.codigo_universitario LIKE 'SYN-2026-%'",
+            "AND t.activo = 1 AND t.codigo_terapeuta LIKE 'SYN-TER-%'",
+            "ORDER BY a.fecha_inicio DESC;",
+          ].join(" "));
+        const assigned = contact.recordset[0];
+        if (assigned) {
+          emailStatus = await sendEmailJsTestNotification({
+            subject: "Nueva solicitud de contacto · ResiliaUNT",
+            title: "Nueva solicitud de contacto",
+            message: `El estudiante sintético ${assigned.estudiante} (${assigned.codigo}) ha solicitado contacto con su terapeuta asignado, ${assigned.terapeuta}. Ingresa a ResiliaUNT y consulta «Avisos de seguimiento» en Nexo. Este correo de prueba no contiene el mensaje escrito por el estudiante.`,
+            notification_type: "solicitud_contacto",
+          });
+        }
+      } catch (emailError) {
+        // Email delivery is secondary: the saved in-app alert remains successful.
+        console.error("No se pudo preparar el correo de prueba de solicitud de contacto:", emailError instanceof Error ? emailError.name : "unknown_error");
+        emailStatus = "failed";
+      }
+
+      const message = emailStatus === "sent"
+        ? "Aviso registrado en Nexo. Se envió un correo de prueba al buzón configurado."
+        : emailStatus === "not_configured"
+          ? "Aviso registrado en Nexo. El envío de correos todavía no está configurado."
+          : emailStatus === "invalid_test_recipient"
+            ? "Aviso registrado en Nexo, pero el correo de prueba configurado no es válido."
+            : "Aviso registrado en Nexo, pero no se pudo enviar el correo de prueba.";
+      return NextResponse.json({ ok: true, message, emailStatus });
     } catch (error) {
       console.error("No se pudo registrar la solicitud de contacto en Azure SQL:", error);
       return NextResponse.json({
