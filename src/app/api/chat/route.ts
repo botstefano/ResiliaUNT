@@ -43,9 +43,9 @@ const SENSITIVE_PATTERNS = [
 ];
 
 const CONTACT_REQUEST_PATTERNS = [
-  /\\b(?:quisiera|quiero|me\\s+gustar[ií]a|necesito|solicito)\\b[\\s\\S]{0,100}\\b(?:hablar|conversar|contactar|comunicarme)\\b[\\s\\S]{0,80}\\b(?:con\\s+)?(?:mi\\s+)?terapeuta\\b/i,
-  /\\b(?:contacto|comunicaci[oó]n)\\b[\\s\\S]{0,80}\\b(?:con\\s+)?(?:mi\\s+)?terapeuta\\b/i,
-  /\\b(?:mi\\s+)?terapeuta\\b[\\s\\S]{0,80}\\b(?:me\\s+)?(?:llame|contacte|hable|se\\s+comunique)\\b/i,
+  /\b(?:quisiera|quiero|me\s+gustar[ií]a|necesito|solicito)\b[\s\S]{0,100}\b(?:hablar|conversar|contactar|comunicarme)\b[\s\S]{0,80}\b(?:con\s+)?(?:mi\s+)?terapeuta\b/i,
+  /\b(?:contacto|comunicaci[oó]n)\b[\s\S]{0,80}\b(?:con\s+)?(?:mi\s+)?terapeuta\b/i,
+  /\b(?:mi\s+)?terapeuta\b[\s\S]{0,80}\b(?:me\s+)?(?:llame|contacte|hable|se\s+comunique)\b/i,
 ];
 
 // Las preguntas de navegación frecuentes se responden sin el modelo para
