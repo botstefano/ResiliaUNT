@@ -139,7 +139,7 @@ export default function AssessmentCenter() {
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
         <p className="text-sm font-semibold text-amber-950">Entorno sintético · prueba técnica</p>
         <p className="mt-1 text-xs leading-5 text-amber-900">
-          Los reactivos aparecen numerados porque aún no se ha incorporado el texto de una versión autorizada. Esta pantalla permite probar el guardado y la revisión con perfiles ficticios; no constituye una evaluación psicológica válida ni debe utilizarse con estudiantes reales.
+          Los enunciados de esta pantalla fueron redactados únicamente para la demostración. No son los reactivos oficiales ni una versión validada de BRS-6 o PTGI-21. Permiten probar el llenado, guardado e historial con perfiles sintéticos; sus respuestas y puntuaciones no deben interpretarse como resultados psicológicos ni utilizarse con estudiantes reales.
         </p>
       </section>
 
@@ -190,7 +190,7 @@ export default function AssessmentCenter() {
                 <fieldset key={itemNumber} className="rounded-xl border border-line p-4">
                   <legend className="px-1 text-sm font-semibold text-ink">Reactivo {itemNumber}</legend>
                   <p className="mb-3 text-xs leading-5 text-muted">
-                    Enunciado oficial pendiente de configuración. Este reactivo numerado se usa únicamente para comprobar el flujo técnico.
+                    {definition.items[index]}
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {options.map((option) => (
@@ -209,7 +209,7 @@ export default function AssessmentCenter() {
 
             <label className="flex items-start gap-3 rounded-xl bg-canvas p-4 text-xs leading-5 text-muted">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-700" />
-              <span>Confirmo que deseo participar en esta prueba técnica con un perfil sintético y entiendo que los reactivos mostrados no son la versión oficial autorizada.</span>
+              <span>Confirmo que deseo participar en esta prueba técnica con un perfil sintético y entiendo que los enunciados y resultados son únicamente demostrativos, no oficiales ni clínicos.</span>
             </label>
 
             {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

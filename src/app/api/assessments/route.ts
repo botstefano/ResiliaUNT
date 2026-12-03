@@ -150,7 +150,7 @@ export async function GET() {
         brs: brsInstrumentRow !== null,
         ptgi: ptgiInstrumentRow !== null && ptgiPending !== null,
       },
-      notice: "Entorno sintético de prueba. Esta versión utiliza reactivos numerados sin enunciados oficiales; no es una aplicación clínica ni sustituye una versión autorizada, consentimiento informado o revisión profesional.",
+      notice: "Entorno sintético de prueba. Los enunciados BRS-6 y PTGI-21 de esta pantalla son textos originales de demostración, no reactivos oficiales ni versiones validadas; las respuestas y puntuaciones no tienen interpretación clínica.",
     }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (error) {
     console.error("Error consultando evaluaciones del estudiante:", error);
