@@ -5,6 +5,7 @@ import { getAuthContext } from "@/lib/auth/context";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import {
   createAzureStudentAlert,
+  getAzureAlertNotificationContext,
   listAzureTherapistAlerts,
   markAzureAlertAttended,
 } from "@/lib/chatbot/azure-alerts";
@@ -101,7 +102,9 @@ export async function POST() {
           emailStatus: "duplicate",
         });
       }
-      let emailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> = "not_configured";
+      let therapistEmailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> = "not_configured";
+      let studentEmailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> = "not_configured";
+      let emailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> | "partial" = "not_configured";
       try {
         const contact = await app.pool.request()
           .input("studentId", sql.Int, app.profile.id_estudiante)
@@ -120,27 +123,61 @@ export async function POST() {
           ].join(" "));
         const assigned = contact.recordset[0];
         if (assigned) {
-          emailStatus = await sendEmailJsTestNotification({
-            subject: "Nueva solicitud de contacto · ResiliaUNT",
-            title: "Nueva solicitud de contacto",
-            message: `El estudiante sintético ${assigned.estudiante} (${assigned.codigo}) ha solicitado contacto con su terapeuta asignado, ${assigned.terapeuta}. Ingresa a ResiliaUNT y consulta «Avisos de seguimiento» en Nexo. Este correo de prueba no contiene el mensaje escrito por el estudiante.`,
-            notification_type: "solicitud_contacto",
-          });
+          const [therapistStatus, studentStatus] = await Promise.all([
+            sendEmailJsTestNotification({
+              subject: "Nueva solicitud de contacto · ResiliaUNT",
+              title: "Nueva solicitud de contacto",
+              message: `El estudiante sintético ${assigned.estudiante} (${assigned.codigo}) ha solicitado contacto con su terapeuta asignado, ${assigned.terapeuta}. Ingresa a ResiliaUNT y consulta «Avisos de seguimiento» en Nexo. Este correo de prueba no contiene el mensaje escrito por el estudiante.`,
+              notification_type: "solicitud_contacto_terapeuta",
+            }),
+            sendEmailJsTestNotification({
+              subject: "Confirmación de solicitud de contacto · ResiliaUNT",
+              title: "Hemos recibido tu solicitud",
+              message: `Hola ${assigned.estudiante},\n\nHemos recibido tu solicitud de contacto con ${assigned.terapeuta}. Tu solicitud quedó registrada en ResiliaUNT para que tu terapeuta asignado pueda revisarla desde Nexo, en «Avisos de seguimiento».\n\nEste es un correo automático de confirmación enviado al buzón de pruebas.`,
+              notification_type: "solicitud_contacto_estudiante",
+            }),
+          ]);
+          therapistEmailStatus = therapistStatus;
+          studentEmailStatus = studentStatus;
+          const sentCount = [therapistStatus, studentStatus].filter((status) => status === "sent").length;
+          emailStatus = sentCount === 2
+            ? "sent"
+            : sentCount === 1
+              ? "partial"
+              : therapistStatus === "not_configured" && studentStatus === "not_configured"
+                ? "not_configured"
+                : therapistStatus === "invalid_test_recipient" && studentStatus === "invalid_test_recipient"
+                  ? "invalid_test_recipient"
+                  : "failed";
+        } else {
+          emailStatus = "failed";
+          therapistEmailStatus = "failed";
+          studentEmailStatus = "failed";
         }
       } catch (emailError) {
         // Email delivery is secondary: the saved in-app alert remains successful.
-        console.error("No se pudo preparar el correo de prueba de solicitud de contacto:", emailError instanceof Error ? emailError.name : "unknown_error");
+        console.error("No se pudieron preparar los correos de prueba de solicitud de contacto:", emailError instanceof Error ? emailError.name : "unknown_error");
         emailStatus = "failed";
+        therapistEmailStatus = "failed";
+        studentEmailStatus = "failed";
       }
 
       const message = emailStatus === "sent"
-        ? "Aviso registrado en Nexo. Se envió un correo de prueba al buzón configurado."
-        : emailStatus === "not_configured"
-          ? "Aviso registrado en Nexo. El envío de correos todavía no está configurado."
-          : emailStatus === "invalid_test_recipient"
-            ? "Aviso registrado en Nexo, pero el correo de prueba configurado no es válido."
-            : "Aviso registrado en Nexo, pero no se pudo enviar el correo de prueba.";
-      return NextResponse.json({ ok: true, message, emailStatus });
+        ? "Aviso registrado en Nexo. Se enviaron dos correos de prueba al mismo buzón: notificación al terapeuta y confirmación al estudiante."
+        : emailStatus === "partial"
+          ? "Aviso registrado en Nexo. Solo se pudo enviar uno de los dos correos de prueba."
+          : emailStatus === "not_configured"
+            ? "Aviso registrado en Nexo. El envío de correos todavía no está configurado."
+            : emailStatus === "invalid_test_recipient"
+              ? "Aviso registrado en Nexo, pero el correo de prueba configurado no es válido."
+              : "Aviso registrado en Nexo, pero no se pudieron enviar los correos de prueba.";
+      return NextResponse.json({
+        ok: true,
+        message,
+        emailStatus,
+        therapistEmailStatus,
+        studentEmailStatus,
+      });
     } catch (error) {
       console.error("No se pudo registrar la solicitud de contacto en Azure SQL:", error);
       return NextResponse.json({
@@ -182,9 +219,24 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Solo el terapeuta asignado puede actualizar avisos." }, { status: 403 });
     }
     try {
+      const notificationContext = await getAzureAlertNotificationContext(
+        app.pool,
+        app.profile.id_terapeuta,
+        parsed.data.id,
+      );
       const updated = await markAzureAlertAttended(app.pool, app.profile.id_terapeuta, parsed.data.id);
       if (!updated) return NextResponse.json({ error: "Aviso no encontrado en tu cartera." }, { status: 404 });
-      return NextResponse.json({ ok: true });
+
+      let studentEmailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> = "not_configured";
+      if (notificationContext) {
+        studentEmailStatus = await sendEmailJsTestNotification({
+          subject: "Actualización de solicitud de contacto · ResiliaUNT",
+          title: "Actualización de tu solicitud",
+          message: `Hola ${notificationContext.estudiante},\n\nEl aviso de tu solicitud de contacto con ${notificationContext.terapeuta} fue marcado como atendido en ResiliaUNT. Esto actualiza el estado del aviso en el sistema; no significa por sí solo que ya se haya realizado una sesión. Si necesitas coordinar una conversación, utiliza los canales de atención de la Sala de Terapia de la UNT.\n\nEste es un correo automático de prueba.`,
+          notification_type: "solicitud_contacto_atendida_estudiante",
+        });
+      }
+      return NextResponse.json({ ok: true, studentEmailStatus });
     } catch (error) {
       console.error("No se pudo actualizar el aviso de chat en Azure SQL:", error);
       return NextResponse.json({
