@@ -1,0 +1,40 @@
+name: ResiliaUNT scheduled student notifications
+
+on:
+  schedule:
+    # Hourly UTC. The app interprets the schedule in America/Lima and only
+    # sends daily/weekly messages during their configured local-time windows.
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: resiliaunt-scheduled-student-notifications
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  trigger-notifications:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger protected notification job on Render
+        env:
+          APP_URL: https://resiliaunt.onrender.com
+          CRON_SECRET: ${{ secrets.RESILIAUNT_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing repository secret RESILIAUNT_CRON_SECRET."
+            exit 1
+          fi
+
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 15 \
+            --max-time 90 \
+            --retry 2 \
+            --retry-delay 5 \
+            -X POST "$APP_URL/api/cron/notifications" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"source":"github-actions"}'
