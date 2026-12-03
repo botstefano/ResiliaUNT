@@ -70,7 +70,7 @@ export default function ChatbotWidget({ role }: { role: Role }) {
           message: content,
           history: prior.some((message) => message.role === "assistant" && (message.kind === "bridge" || message.kind === "crisis"))
             ? []
-            : prior.filter((message) => message.kind !== "pending").slice(-8).map(({ role: messageRole, content: messageContent }) => ({ role: messageRole, content: messageContent })),
+            : prior.filter((message) => message.kind !== "pending").slice(-8).map(({ role: messageRole, content: messageContent }) => ({ role: messageRole, content: messageContent.slice(0, 1200) })),
         }),
       });
       const result = await response.json();
