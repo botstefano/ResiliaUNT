@@ -1,71 +1,43 @@
 # Configuración de correo con EmailJS
 
-ResiliaUNT utiliza EmailJS desde el servidor de Next.js en Render. No se llama a EmailJS desde el navegador y la clave privada nunca debe incluirse en el repositorio.
+ResiliaUNT utiliza EmailJS desde el servidor de Next.js en Render. La clave privada permanece exclusivamente en las variables de entorno del servicio; no debe incluirse en el repositorio.
 
 ## Plantilla única
 
-Durante la etapa de datos sintéticos se reutiliza una sola plantilla para los avisos del sistema.
-
-Configurar en EmailJS:
+La plantilla activa «ResiliaUNT - Notificación» utiliza estos valores:
 
 - **To Email:** `{{to_email}}`
-- **To Name:** `{{to_name}}`
+- **From Name:** `ResiliaUNT` (texto fijo, no variable).
 - **Subject:** `{{subject}}`
-- **From Name:** `ResiliaUNT`
-- **Reply To:** dejar vacío o usar una dirección institucional verificada.
+- **Reply To:** vacío.
+- **Contenido del correo:** incluye `{{message}}`.
 
-Variables usadas por la aplicación:
+Durante la etapa de datos sintéticos, todas las notificaciones se dirigen a una única bandeja de pruebas mediante `EMAILJS_TEST_RECIPIENT`. Así, la misma dirección permite comprobar los correos que simulan al terapeuta y al estudiante, sin enviar mensajes a los perfiles sintéticos cuyo dominio termina en `.invalid`.
 
-- `to_email`
-- `to_name`
-- `subject`
-- `title`
-- `message`
-- `action_url`
-- `action_label`
-- `notification_type`
-- `app_name`
+## Correos simulados
 
-Ejemplo de contenido HTML para la plantilla:
+Cuando un estudiante sintético solicita contacto, ResiliaUNT envía dos mensajes diferentes al mismo buzón de pruebas:
 
-```html
-<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#1f2937">
-  <div style="padding:24px;background:#174c70;color:#fff">
-    <p style="margin:0;font-size:13px">ResiliaUNT</p>
-    <h1 style="margin:8px 0 0;font-size:22px">{{title}}</h1>
-  </div>
-  <div style="padding:24px;background:#fff">
-    <p>Hola {{to_name}},</p>
-    <p>{{message}}</p>
-    <p style="margin:24px 0">
-      <a href="{{action_url}}" style="background:#174c70;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px">
-        {{action_label}}
-      </a>
-    </p>
-    <p style="font-size:12px;color:#6b7280">
-      Este es un aviso automático de ResiliaUNT. No respondas a este correo.
-    </p>
-  </div>
-</div>
-```
+1. **Notificación al terapeuta:** identifica al estudiante y al terapeuta asignado e indica revisar Nexo → Avisos de seguimiento.
+2. **Confirmación al estudiante:** confirma que la solicitud quedó registrada y que el terapeuta asignado podrá revisarla en Nexo.
+
+Cuando el terapeuta marca el aviso como atendido, ResiliaUNT envía una tercera clase de mensaje, dirigida al rol de estudiante simulado. El texto aclara que se actualizó el estado administrativo del aviso y que esto, por sí solo, no confirma que se haya realizado una sesión.
+
+El sistema no envía el texto escrito por el estudiante en la conversación ni información sensible del caso.
 
 ## Variables privadas de Render
 
-Crear estas variables en el servicio web de Render, sin agregarlas al repositorio:
+Configurar en el servicio web de Render, sin agregarlas al repositorio:
 
-- `EMAILJS_SERVICE_ID`: identificador del servicio de correo conectado en EmailJS.
-- `EMAILJS_TEMPLATE_ID`: identificador de la plantilla anterior.
+- `EMAILJS_SERVICE_ID`: identificador del servicio conectado en EmailJS.
+- `EMAILJS_TEMPLATE_ID`: identificador de la plantilla «ResiliaUNT - Notificación».
 - `EMAILJS_PUBLIC_KEY`: clave pública de EmailJS.
 - `EMAILJS_PRIVATE_KEY`: clave privada de EmailJS.
-- `EMAILJS_TEST_RECIPIENT`: una única dirección de correo controlada por el equipo para pruebas.
+- `EMAILJS_TEST_RECIPIENT`: dirección real controlada por el equipo para recibir todas las notificaciones de prueba.
 - `APP_BASE_URL`: URL pública de ResiliaUNT, por ejemplo `https://resiliaunt.onrender.com`.
 
-Habilitar las solicitudes desde aplicaciones no navegador en la configuración de seguridad de EmailJS, según la documentación oficial, y mantener la clave privada solo en Render.
+El destinatario de prueba debe mantenerse en Render. Nunca se debe usar una dirección `.invalid` como destinatario real.
 
-## Límite de la etapa sintética
+## Comportamiento ante fallos
 
-Los correos de estudiantes y terapeutas generados para pruebas usan el dominio reservado `.invalid`; no son direcciones reales. Por eso la aplicación dirige los avisos de prueba exclusivamente a `EMAILJS_TEST_RECIPIENT`. No se deben cargar direcciones personales reales en los perfiles sintéticos.
-
-El primer evento conectado es la solicitud de contacto del estudiante: se registra el aviso en Azure SQL y, si EmailJS está configurado, se envía un correo de prueba al buzón de prueba. El correo no incluye el texto de la conversación ni detalles psicológicos.
-
-La ausencia de configuración o un fallo de EmailJS no cancela el aviso ya guardado en Azure SQL.
+La notificación dentro de Azure SQL es independiente del correo electrónico. Si EmailJS no está configurado o falla, el aviso permanece guardado en Azure SQL y el portal conserva su funcionamiento.
