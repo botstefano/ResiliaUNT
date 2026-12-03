@@ -27,11 +27,12 @@ type SummaryRow = {
   dias_registrados: number;
   metas_cumplidas: number;
   metas_proximas: number;
+  metas_activas: number;
 };
 
-const testCodePattern = /^SYN-2026-\d{3,}$/;
+const syntheticStudentCode = /^SYN-2026-\d{3,}$/;
 
-export async function POST() {
+export async function POST(request: Request) {
   const app = await getApplicationContext();
   if (!app.user) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
@@ -48,26 +49,29 @@ export async function POST() {
     );
   }
 
-  const studentCode = process.env.EMAILJS_TEST_STUDENT_CODE?.trim() || "SYN-2026-001";
-  if (!testCodePattern.test(studentCode)) {
-    return NextResponse.json(
-      { error: "EMAILJS_TEST_STUDENT_CODE debe identificar un perfil sintético SYN-2026." },
-      { status: 400 },
-    );
+  let body: { studentId?: unknown };
+  try {
+    body = await request.json() as { studentId?: unknown };
+  } catch {
+    return NextResponse.json({ error: "Selecciona un estudiante válido." }, { status: 400 });
+  }
+  const studentId = Number(body.studentId);
+  if (!Number.isSafeInteger(studentId) || studentId <= 0) {
+    return NextResponse.json({ error: "Selecciona un estudiante de tu cartera." }, { status: 400 });
   }
 
   try {
     const today = todayInPeru();
     const studentResult = await app.pool.request()
       .input("therapistId", sql.Int, app.profile.id_terapeuta)
-      .input("studentCode", sql.VarChar(20), studentCode)
+      .input("studentId", sql.Int, studentId)
       .input("today", sql.Date, new Date(today + "T12:00:00.000Z"))
       .query<StudentRow>([
         "SELECT TOP (1) e.id_estudiante, e.codigo_universitario, e.nombre, t.nombre AS terapeuta",
         "FROM oltp_resiliencia.terapeuta_estudiante AS a",
         "INNER JOIN oltp_resiliencia.estudiante AS e ON e.id_estudiante=a.id_estudiante",
         "INNER JOIN oltp_resiliencia.terapeuta AS t ON t.id_terapeuta=a.id_terapeuta",
-        "WHERE a.id_terapeuta=@therapistId AND e.codigo_universitario=@studentCode",
+        "WHERE a.id_terapeuta=@therapistId AND e.id_estudiante=@studentId",
         "AND e.codigo_universitario LIKE 'SYN-2026-%' AND e.activo=1 AND t.activo=1",
         "AND a.activo=1 AND a.fecha_inicio<=@today",
         "AND (a.fecha_fin IS NULL OR a.fecha_fin>=@today)",
@@ -75,9 +79,9 @@ export async function POST() {
       ].join(" "));
 
     const student = studentResult.recordset[0];
-    if (!student) {
+    if (!student || !syntheticStudentCode.test(student.codigo_universitario)) {
       return NextResponse.json(
-        { error: "El estudiante sintético configurado no está asignado a este terapeuta." },
+        { error: "El estudiante seleccionado no es un perfil sintético activo asignado a tu cartera." },
         { status: 404 },
       );
     }
@@ -116,7 +120,12 @@ export async function POST() {
           "   WHERE rm.id_meta=m.id_meta ORDER BY rm.fecha DESC, rm.id_registro_meta DESC) AS estado_actual",
           " WHERE m.id_estudiante=@studentId AND m.activa=1 AND m.fecha_objetivo>=@today",
           " AND m.fecha_objetivo<=DATEADD(DAY,3,@today)",
-          " AND ISNULL(estado_actual.estado,N'Pendiente')<>N'Cumplida') AS metas_proximas;",
+          " AND ISNULL(estado_actual.estado,N'Pendiente')<>N'Cumplida') AS metas_proximas,",
+          "(SELECT COUNT(*) FROM oltp_resiliencia.meta_personal AS m",
+          " OUTER APPLY (SELECT TOP (1) rm.estado FROM oltp_resiliencia.registro_meta AS rm",
+          "   WHERE rm.id_meta=m.id_meta ORDER BY rm.fecha DESC, rm.id_registro_meta DESC) AS estado_actual",
+          " WHERE m.id_estudiante=@studentId AND m.activa=1",
+          " AND ISNULL(estado_actual.estado,N'Pendiente')<>N'Cumplida') AS metas_activas;",
         ].join(" ")),
       app.pool.request()
         .input("studentId", sql.Int, student.id_estudiante)
@@ -138,17 +147,19 @@ export async function POST() {
       dias_registrados: 0,
       metas_cumplidas: 0,
       metas_proximas: 0,
+      metas_activas: 0,
     };
     const goal = goalResult.recordset[0];
-
+    const profileLabel = student.nombre + " (" + student.codigo_universitario + ")";
     const sessionMessage = session
       ? `Tu próxima sesión registrada está programada para el ${session.fecha_peru} a las ${session.hora_peru} (hora de Perú), con ${session.terapeuta}, en ${session.sala} (${session.modalidad}). Puedes consultar los detalles en tu portal.`
       : "Este correo muestra cómo sería un recordatorio de sesión. Consulta tu agenda en el portal para revisar si tienes una próxima sesión programada.";
     const goalMessage = goal
-      ? `Tienes una meta activa con fecha objetivo próxima: ${goal.fecha_objetivo}. Puedes revisar su avance y actualizar su estado desde «Mis metas» en tu portal.`
-      : "Este correo muestra cómo sería un recordatorio de metas. Ingresa a «Mis metas» para revisar las fechas objetivo de tus metas activas.";
-    const weeklyMessage = `Durante los últimos siete días registraste actividad en ${summary.dias_registrados} día(s) y marcaste ${summary.metas_cumplidas} meta(s) como cumplida(s). ${summary.metas_proximas} meta(s) tienen una fecha objetivo próxima. Puedes consultar el detalle desde tu portal. Este resumen es descriptivo y no constituye una evaluación ni un diagnóstico.`;
+      ? `Tienes una meta activa con fecha objetivo próxima: ${goal.fecha_objetivo}. Tu perfil registra ${summary.metas_activas} meta(s) activa(s) y ${summary.metas_proximas} con fecha próxima. Puedes revisar su avance sin compartir detalles personales desde «Mis metas».`
+      : `Tu perfil registra ${summary.metas_activas} meta(s) activa(s). Este correo muestra cómo sería un recordatorio; ingresa a «Mis metas» para revisar sus fechas objetivo.`;
+    const weeklyMessage = `Durante los últimos siete días registraste actividad en ${summary.dias_registrados} día(s) y marcaste ${summary.metas_cumplidas} meta(s) como cumplida(s). Actualmente tienes ${summary.metas_activas} meta(s) activa(s), de las cuales ${summary.metas_proximas} tienen una fecha objetivo próxima. Puedes consultar el detalle desde tu portal. Este resumen es descriptivo y no constituye una evaluación ni un diagnóstico.`;
     const demoNote = " Este mensaje fue enviado manualmente como parte de la demostración de ResiliaUNT; no significa que se haya activado un horario automático.";
+    const profileNote = `Perfil sintético seleccionado para esta demostración: ${profileLabel}. `;
 
     const messages = [
       {
@@ -156,28 +167,28 @@ export async function POST() {
         label: "Recordatorio de próxima sesión",
         subject: "Recordatorio de sesión · ResiliaUNT",
         title: "Tu próxima sesión",
-        message: `Hola, ${student.nombre}. ${sessionMessage}${demoNote}`,
+        message: `Hola, ${student.nombre}. ${profileNote}${sessionMessage}${demoNote}`,
       },
       {
         key: "recordatorio_registro_diario",
         label: "Recordatorio de registro diario",
         subject: "Recordatorio de seguimiento diario · ResiliaUNT",
         title: "Recuerda tu registro diario",
-        message: `Hola, ${student.nombre}. Te invitamos a completar tu registro diario de hábitos y seguimiento personal en ResiliaUNT. Si ya registraste tu actividad, puedes ignorar este mensaje.${demoNote}`,
+        message: `Hola, ${student.nombre}. ${profileNote}En los últimos siete días tu perfil registra actividad en ${summary.dias_registrados} día(s). Te invitamos a mantener actualizado tu registro diario de hábitos y seguimiento personal. Si ya registraste tu actividad, puedes ignorar este mensaje.${demoNote}`,
       },
       {
         key: "resumen_semanal",
         label: "Resumen semanal",
         subject: "Tu resumen de seguimiento · ResiliaUNT",
         title: "Tu resumen de seguimiento",
-        message: `Hola, ${student.nombre}. ${weeklyMessage}${demoNote}`,
+        message: `Hola, ${student.nombre}. ${profileNote}${weeklyMessage}${demoNote}`,
       },
       {
         key: "recordatorio_meta",
         label: "Recordatorio de meta",
         subject: "Recordatorio de meta personal · ResiliaUNT",
         title: "Revisa tus metas personales",
-        message: `Hola, ${student.nombre}. ${goalMessage}${demoNote}`,
+        message: `Hola, ${student.nombre}. ${profileNote}${goalMessage}${demoNote}`,
       },
     ];
 
@@ -200,12 +211,12 @@ export async function POST() {
     return NextResponse.json(
       {
         ok: sent === messages.length,
-        student: student.nombre + " · " + student.codigo_universitario,
+        student: profileLabel,
         sent,
         total: messages.length,
         notifications,
         message: sent === messages.length
-          ? "EmailJS aceptó los cuatro correos de demostración. Comprueba el buzón configurado."
+          ? "EmailJS aceptó los cuatro correos para el perfil seleccionado. Comprueba el buzón de pruebas."
           : `Se intentaron los cuatro envíos; EmailJS aceptó ${sent} de ${messages.length}. Revisa el estado de cada mensaje.`,
       },
       { headers: { "Cache-Control": "no-store, private" } },
