@@ -25,34 +25,31 @@ Cuando el terapeuta marca el aviso como atendido, ResiliaUNT envía una actualiz
 
 El sistema no envía el texto escrito por el estudiante en la conversación ni información sensible del caso.
 
-## Notificaciones automáticas del estudiante
+## Simulación manual de notificaciones al estudiante
 
-El flujo programado utiliza GitHub Actions como disparador horario y llama a una ruta protegida de la aplicación ya desplegada en Render. Se evita crear un Cron Job adicional de Render. Todas las horas se interpretan en `America/Lima`; la ruta realiza la conversión desde UTC.
+Para la presentación, los cuatro tipos de notificación se envían **bajo demanda**, desde el portal profesional. No hay un programador que los ejecute por hora o por día.
 
-Para evitar saturar la única bandeja de pruebas, las notificaciones programadas simulan **un solo estudiante sintético**. El perfil se selecciona mediante `EMAILJS_TEST_STUDENT_CODE`; si no se define, se utiliza `SYN-2026-001`.
+1. Iniciar sesión con un perfil sintético de terapeuta.
+2. Abrir **Seguimiento** en el portal profesional.
+3. En el panel **Notificaciones por correo al estudiante**, pulsar **Enviar 4 correos de prueba**.
+4. ResiliaUNT consulta los datos del estudiante sintético asignado y envía los cuatro mensajes al buzón configurado en `EMAILJS_TEST_RECIPIENT`.
 
-| Notificación | Condición | Contenido |
-|---|---|---|
-| Recordatorio de sesión | Aproximadamente 24 horas antes de una sesión `Programada` (ventana de 23 a 25 horas) | Fecha, hora peruana, terapeuta, modalidad y sala. |
-| Recordatorio de registro diario | Cada día entre las 20:00 y 21:00, si no existe un registro del día | Invitación amable a completar el registro diario. |
-| Resumen semanal | Lunes entre las 09:00 y 10:00 | Días registrados, hábitos, metas marcadas como cumplidas, metas próximas y próxima sesión. |
-| Recordatorio de meta | Cada día entre las 09:00 y 10:00, cuando existe una meta activa con fecha objetivo en los próximos tres días y aún no aparece como cumplida | Aviso para revisar la meta en el portal, sin incluir su descripción personal. |
+Los mensajes de demostración son:
 
-El resumen es descriptivo. No incluye puntajes de resiliencia, pensamientos intrusivos, información clínica ni contenido de conversaciones.
+| Correo | Contenido |
+|---|---|
+| Recordatorio de próxima sesión | Detalles de la próxima sesión programada si existe; de lo contrario, muestra el ejemplo de recordatorio sin inventar una cita. |
+| Recordatorio de registro diario | Invitación a completar el seguimiento diario. Se aclara que es una simulación y no implica que falte el registro. |
+| Resumen semanal | Días con registros y metas cumplidas durante los últimos siete días, además de metas próximas. |
+| Recordatorio de meta | Fecha objetivo de una meta próxima, si existe; de lo contrario, indica dónde revisar las metas. |
 
-### Idempotencia
+El perfil se selecciona mediante `EMAILJS_TEST_STUDENT_CODE`; si no se define, se utiliza `SYN-2026-001`. Para seguridad, solo se acepta un código sintético `SYN-2026-...` y debe estar asignado al terapeuta que ejecuta la simulación.
 
-La migración `database/azure-sql/013_email_notificaciones.sql` crea `oltp_resiliencia.email_notificacion_log`. Antes de enviar, la aplicación reclama una clave única de evento; después registra `Enviado` o `Error`. Los reintentos no vuelven a enviar eventos ya marcados como enviados. La tabla guarda únicamente metadatos técnicos de envío, no el texto del correo.
+Cada pulsación envía nuevamente los cuatro mensajes. Se recomienda usar una sola vez durante la presentación. Todos se enrutan a `EMAILJS_TEST_RECIPIENT`; nunca se envían a direcciones sintéticas `.invalid`.
 
-### Activación del programador
+**Estos mensajes demuestran el contenido y el envío de las notificaciones; no constituyen una automatización horaria activa.** No se necesita configurar GitHub Actions, un Cron Job ni un secreto de programación.
 
-1. Ejecutar `013_email_notificaciones.sql` en `ResiliaUNT_DB`, después de `012_chatbot_alertas.sql`.
-2. En el servicio web de Render, agregar la variable privada `RESILIAUNT_CRON_SECRET` con un secreto aleatorio propio de al menos 32 caracteres.
-3. En GitHub, abrir el repositorio `botstefano/ResiliaUNT` → **Settings → Secrets and variables → Actions → New repository secret**. Crear `RESILIAUNT_CRON_SECRET` con exactamente el mismo valor configurado en Render.
-4. Verificar que `AZURE_SQL_APP_ENABLED=true` y las variables privadas de EmailJS ya estén configuradas en Render.
-5. Integrar el cambio a `main`. El workflow `.github/workflows/notifications.yml` se ejecutará cada hora y también puede iniciarse manualmente desde GitHub Actions.
-
-La ruta `POST /api/cron/notifications` requiere el encabezado `Authorization: Bearer` con el secreto compartido. No acepta llamadas anónimas ni usa las direcciones ficticias como destinatarios.
+La migración `013_email_notificaciones.sql` ya ejecutada se conserva en la base de datos, pero el flujo de demostración manual no depende de la bitácora que crea.
 
 ## Variables privadas de Render
 
@@ -63,12 +60,11 @@ Configurar en el servicio web de Render, sin agregarlas al repositorio:
 - `EMAILJS_PUBLIC_KEY`: clave pública de EmailJS.
 - `EMAILJS_PRIVATE_KEY`: clave privada de EmailJS.
 - `EMAILJS_TEST_RECIPIENT`: dirección real controlada por el equipo para recibir todas las notificaciones de prueba.
-- `EMAILJS_TEST_STUDENT_CODE`: perfil sintético que simulará al estudiante (opcional; default `SYN-2026-001`).
-- `RESILIAUNT_CRON_SECRET`: secreto compartido con el secreto homónimo de GitHub Actions.
+- `EMAILJS_TEST_STUDENT_CODE`: perfil sintético que simulará los correos (opcional; default `SYN-2026-001`).
 - `APP_BASE_URL`: URL pública de ResiliaUNT, por ejemplo `https://resiliaunt.onrender.com`.
 
 El destinatario de prueba debe mantenerse en Render. Nunca se debe usar una dirección `.invalid` como destinatario real.
 
 ## Comportamiento ante fallos
 
-La notificación dentro de Azure SQL es independiente del correo electrónico. Si EmailJS no está configurado o falla, el aviso ya guardado en Azure SQL permanece. Las notificaciones programadas fallidas quedan marcadas como `Error` para permitir un reintento posterior.
+La notificación dentro de Azure SQL es independiente del correo electrónico. Si EmailJS no está configurado o falla, el aviso ya guardado en Azure SQL permanece. En la simulación manual, la interfaz muestra el estado individual de cada uno de los cuatro intentos para distinguir envíos aceptados y fallidos.
