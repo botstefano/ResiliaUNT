@@ -35,7 +35,7 @@ export async function sendEmailJsTestNotification(
     return "not_configured";
   }
 
-  const emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailPattern.test(testRecipient)) {
     return "invalid_test_recipient";
   }
@@ -44,7 +44,7 @@ export async function sendEmailJsTestNotification(
     process.env.APP_BASE_URL ||
     process.env.NEXT_PUBLIC_APP_URL ||
     "https://resiliaunt.onrender.com"
-  ).replace(/\\/$/, "");
+  ).replace(/\/$/, "");
 
   const templateParams = {
     to_email: testRecipient,
