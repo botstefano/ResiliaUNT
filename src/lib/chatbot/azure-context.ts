@@ -427,6 +427,61 @@ export async function buildAzureStudentContext(pool: ConnectionPool, profile: Ap
   if (!student) throw new Error("El perfil estudiantil no está habilitado para el asistente sintético.");
 
   const data = await fetchAzureAnalytics(pool, [student.id_estudiante], 180);
+  const { metas: indicadorMetasPeriodo, ...datosPersonalesSinMetas } = data;
+
+  // Brújula debe consultar el listado OLTP real de metas personales, no
+  // confundirlo con los conteos agregados del DataMart (KPI del período).
+  const personalGoalsResult = await pool.request()
+    .input("studentId", sql.Int, student.id_estudiante)
+    .query<{
+      id_meta: number;
+      categoria: string;
+      descripcion: string;
+      fecha_creacion: Date | string;
+      fecha_objetivo: Date | string | null;
+      estado: "Cumplida" | "Pendiente";
+      fecha_estado: Date | string | null;
+    }>(`
+      SELECT
+        m.id_meta,
+        m.categoria,
+        m.descripcion,
+        m.fecha_creacion,
+        m.fecha_objetivo,
+        COALESCE(latest.estado, N'Pendiente') AS estado,
+        latest.fecha AS fecha_estado
+      FROM oltp_resiliencia.meta_personal AS m
+      OUTER APPLY (
+        SELECT TOP (1) r.estado, r.fecha
+        FROM oltp_resiliencia.registro_meta AS r
+        WHERE r.id_meta = m.id_meta
+        ORDER BY r.fecha DESC, r.id_registro_meta DESC
+      ) AS latest
+      WHERE m.id_estudiante = @studentId
+        AND m.activa = 1
+      ORDER BY m.fecha_creacion DESC, m.id_meta DESC;
+    `);
+
+  const metasPersonalesItems = personalGoalsResult.recordset.map((goal) => ({
+    id: Number(goal.id_meta),
+    categoria: goal.categoria,
+    descripcion: goal.descripcion,
+    fechaCreacion: isoDate(goal.fecha_creacion),
+    fechaObjetivo: goal.fecha_objetivo ? isoDate(goal.fecha_objetivo) : null,
+    estado: goal.estado,
+    fechaEstado: goal.fecha_estado ? isoDate(goal.fecha_estado) : null,
+  }));
+  const metasPersonalesCumplidas = metasPersonalesItems.filter((goal) => goal.estado === "Cumplida").length;
+  const metasPersonalesPendientes = metasPersonalesItems.length - metasPersonalesCumplidas;
+  const metasPersonales = {
+    total: metasPersonalesItems.length,
+    cumplidas: metasPersonalesCumplidas,
+    pendientes: metasPersonalesPendientes,
+    porcentajeCumplimiento: percent(metasPersonalesCumplidas, metasPersonalesItems.length),
+    items: metasPersonalesItems,
+    nota: "Listado actual de metas personales activas del estudiante autenticado. No mezclar con el KPI histórico del DataMart.",
+  };
+
   const sessions = await pool.request()
     .input("studentId", sql.Int, student.id_estudiante)
     .query<{ inicio: Date | string; modalidad: string; sala: string | null; terapeuta: string | null }>([
@@ -458,7 +513,11 @@ export async function buildAzureStudentContext(pool: ConnectionPool, profile: Ap
     },
     profesionalAsignado: assigned.recordset.map((row) => row.nombre),
     periodoAnalisisDias: 180,
-    datosPersonalesEstructurados: data,
+    datosPersonalesEstructurados: {
+      ...datosPersonalesSinMetas,
+      indicadorMetasPeriodo,
+    },
+    metasPersonales,
     proximasSesiones: sessions.recordset.map((row) => ({
       fechaHora: row.inicio, modalidad: row.modalidad,
       sala: row.sala ?? (row.modalidad === "Virtual" ? "Virtual" : "No especificada"),
