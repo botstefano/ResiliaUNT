@@ -51,7 +51,7 @@ const GOALS_NAVIGATION_PATTERNS = [
 const GOALS_LIST_PATTERNS = [
   /\b(?:me\s+puedes\s+)?(?:decir|mostrar|listar|enumerar|indicar)\b[\s\S]{0,100}\b(?:mis\s+)?metas?\b/i,
   /\b(?:cu[aá]les?\s+son|qu[eé]\s+metas?\s+tengo)\b/i,
-  /\b(?:mis\s+metas?|metas\s+personales)\b[\s\S]{0,50}\?/i,
+  /^\s*(?:¿\s*)?(?:mis\s+metas?|metas\s+personales)\s*\??\s*$/i,
 ];
 
 const systemPrompts = {
@@ -276,11 +276,11 @@ export async function POST(request: Request) {
                 `Categoría: ${goal.categoria}`,
                 `Estado: ${goal.estado}`,
                 `Fecha objetivo: ${goal.fechaObjetivo ?? "Sin fecha objetivo"}`,
-              ].join("\\n")),
+              ].join("\n")),
               "",
               `Resumen: ${goals.length} metas activas, ${completed} cumplidas y ${pending} pendientes.`,
               "Puedes revisarlas en la sección Mis metas del portal.",
-            ].join("\\n")
+            ].join("\n")
             : "No tienes metas personales activas registradas actualmente. Puedes crear una desde la sección Mis metas del portal.";
           return NextResponse.json({ kind: "answer", reply });
         }
