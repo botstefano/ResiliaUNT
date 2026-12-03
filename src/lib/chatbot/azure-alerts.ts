@@ -19,7 +19,7 @@ export async function createAzureStudentAlert(
   pool: ConnectionPool,
   studentId: number,
   type: AzureChatAlertType,
-): Promise<boolean> {
+): Promise<{ saved: boolean; created: boolean }> {
   const assigned = await pool.request()
     .input("studentId", sql.Int, studentId)
     .input("today", sql.Date, new Date(todayInPeru() + "T12:00:00.000Z"))
@@ -33,9 +33,10 @@ export async function createAzureStudentAlert(
       "AND e.activo = 1 AND e.codigo_universitario LIKE 'SYN-2026-%'",
       "AND t.activo = 1 AND t.codigo_terapeuta LIKE 'SYN-TER-%';",
     ].join(" "));
-  if (!assigned.recordset.length) return false;
+  if (!assigned.recordset.length) return { saved: false, created: false };
 
-  let anyCreatedOrExisting = false;
+  let anySaved = false;
+  let anyCreated = false;
   for (const row of assigned.recordset) {
     const existing = await pool.request()
       .input("studentId", sql.Int, studentId)
@@ -50,7 +51,7 @@ export async function createAzureStudentAlert(
         "ORDER BY creada_en DESC;",
       ].join(" "));
     if (existing.recordset.length) {
-      anyCreatedOrExisting = true;
+      anySaved = true;
       continue;
     }
 
@@ -63,9 +64,10 @@ export async function createAzureStudentAlert(
         "(id_estudiante, id_terapeuta, tipo, estado)",
         "VALUES (@studentId, @therapistId, @type, N'Pendiente');",
       ].join(" "));
-    anyCreatedOrExisting = true;
+    anySaved = true;
+    anyCreated = true;
   }
-  return anyCreatedOrExisting;
+  return { saved: anySaved, created: anyCreated };
 }
 
 export async function listAzureTherapistAlerts(
