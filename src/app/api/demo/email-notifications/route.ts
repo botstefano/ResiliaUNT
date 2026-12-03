@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import sql from "mssql";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { todayInPeru } from "@/lib/dates";
-import { sendEmailJsTestNotification } from "@/lib/email/emailjs";
+import { sendEmailJsTestNotification, type EmailJsNotificationStatus } from "@/lib/email/emailjs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -181,7 +181,7 @@ export async function POST() {
       },
     ];
 
-    const notifications = [];
+    const notifications: Array<{ key: string; label: string; status: EmailJsNotificationStatus }> = [];
     for (let index = 0; index < messages.length; index += 1) {
       const item = messages[index];
       const status = await sendEmailJsTestNotification({
