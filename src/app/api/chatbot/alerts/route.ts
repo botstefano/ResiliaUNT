@@ -90,9 +90,16 @@ export async function POST() {
       return NextResponse.json({ error: "Solo un estudiante sintético puede solicitar contacto." }, { status: 403 });
     }
     try {
-      const created = await createAzureStudentAlert(app.pool, app.profile.id_estudiante, "solicitud_contacto");
-      if (!created) {
+      const alertResult = await createAzureStudentAlert(app.pool, app.profile.id_estudiante, "solicitud_contacto");
+      if (!alertResult.saved) {
         return NextResponse.json({ error: "No se encontró una asignación activa para registrar el aviso. Contacta directamente con tu servicio de atención." }, { status: 409 });
+      }
+      if (!alertResult.created) {
+        return NextResponse.json({
+          ok: true,
+          message: "Ya existe una solicitud pendiente reciente. No se envió un correo duplicado.",
+          emailStatus: "duplicate",
+        });
       }
       let emailStatus: Awaited<ReturnType<typeof sendEmailJsTestNotification>> = "not_configured";
       try {
