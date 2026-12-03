@@ -111,6 +111,43 @@ export async function listAzureTherapistAlerts(
   }));
 }
 
+
+export type AzureAlertNotificationContext = {
+  estudiante: string;
+  codigo: string;
+  terapeuta: string;
+};
+
+/**
+ * Returns the synthetic student's notification context for a pending alert
+ * owned by the authenticated therapist and backed by a current assignment.
+ */
+export async function getAzureAlertNotificationContext(
+  pool: ConnectionPool,
+  therapistId: number,
+  alertId: number,
+): Promise<AzureAlertNotificationContext | null> {
+  const result = await pool.request()
+    .input("therapistId", sql.Int, therapistId)
+    .input("alertId", sql.BigInt, alertId)
+    .input("today", sql.Date, new Date(todayInPeru() + "T12:00:00.000Z"))
+    .query<AzureAlertNotificationContext>([
+      "SELECT TOP (1) e.nombre AS estudiante, e.codigo_universitario AS codigo, t.nombre AS terapeuta",
+      "FROM oltp_resiliencia.chatbot_alerta AS a",
+      "INNER JOIN oltp_resiliencia.estudiante AS e ON e.id_estudiante = a.id_estudiante",
+      "INNER JOIN oltp_resiliencia.terapeuta AS t ON t.id_terapeuta = a.id_terapeuta",
+      "INNER JOIN oltp_resiliencia.terapeuta_estudiante AS rel",
+      "  ON rel.id_estudiante = a.id_estudiante AND rel.id_terapeuta = a.id_terapeuta",
+      "WHERE a.id_alerta = @alertId AND a.id_terapeuta = @therapistId",
+      "AND a.estado = N'Pendiente'",
+      "AND rel.activo = 1 AND rel.fecha_inicio <= @today",
+      "AND (rel.fecha_fin IS NULL OR rel.fecha_fin >= @today)",
+      "AND e.activo = 1 AND e.codigo_universitario LIKE 'SYN-2026-%'",
+      "AND t.activo = 1 AND t.codigo_terapeuta LIKE 'SYN-TER-%';",
+    ].join(" "));
+  return result.recordset[0] ?? null;
+}
+
 export async function markAzureAlertAttended(
   pool: ConnectionPool,
   therapistId: number,
