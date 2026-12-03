@@ -31,23 +31,24 @@ Para la presentación, los cuatro tipos de notificación se envían **bajo deman
 
 1. Iniciar sesión con un perfil sintético de terapeuta.
 2. Abrir **Seguimiento** en el portal profesional.
-3. En el panel **Notificaciones por correo al estudiante**, pulsar **Enviar 4 correos de prueba**.
-4. ResiliaUNT consulta los datos del estudiante sintético asignado y envía los cuatro mensajes al buzón configurado en `EMAILJS_TEST_RECIPIENT`.
+3. En el panel **Notificaciones por correo al estudiante**, seleccionar uno de los estudiantes sintéticos de la cartera asignada.
+4. Pulsar **Enviar 4 correos de prueba**.
+5. ResiliaUNT verifica nuevamente en Azure SQL que el estudiante elegido siga activo y asignado al terapeuta autenticado. Solo después consulta su información y prepara los mensajes.
 
-Los mensajes de demostración son:
+Los mensajes utilizan el perfil seleccionado, no un código fijo de estudiante:
 
 | Correo | Contenido |
 |---|---|
-| Recordatorio de próxima sesión | Detalles de la próxima sesión programada si existe; de lo contrario, muestra el ejemplo de recordatorio sin inventar una cita. |
-| Recordatorio de registro diario | Invitación a completar el seguimiento diario. Se aclara que es una simulación y no implica que falte el registro. |
-| Resumen semanal | Días con registros y metas cumplidas durante los últimos siete días, además de metas próximas. |
-| Recordatorio de meta | Fecha objetivo de una meta próxima, si existe; de lo contrario, indica dónde revisar las metas. |
+| Recordatorio de próxima sesión | Fecha, hora, terapeuta, sala y modalidad de la siguiente sesión programada si existe. |
+| Recordatorio de registro diario | Invitación a actualizar el registro y cantidad de días con actividad durante los últimos siete días. |
+| Resumen semanal | Días con registros, metas marcadas como cumplidas y cantidad de metas activas o próximas. |
+| Recordatorio de meta | Fecha objetivo más cercana, si existe, y un recuento general de metas activas y próximas. |
 
-El perfil se selecciona mediante `EMAILJS_TEST_STUDENT_CODE`; si no se define, se utiliza `SYN-2026-001`. Para seguridad, solo se acepta un código sintético `SYN-2026-...` y debe estar asignado al terapeuta que ejecuta la simulación.
+Los correos identifican el perfil sintético seleccionado mediante nombre y código universitario, para que sea posible distinguirlos en el buzón de pruebas. Los datos adicionales son resúmenes no clínicos. Se excluyen respuestas de evaluaciones, índices de resiliencia, pensamientos intrusivos, tipo de trauma, notas profesionales, mensajes de chat y descripciones privadas de metas.
 
-Cada pulsación envía nuevamente los cuatro mensajes. Se recomienda usar una sola vez durante la presentación. Todos se enrutan a `EMAILJS_TEST_RECIPIENT`; nunca se envían a direcciones sintéticas `.invalid`.
+Por seguridad, el navegador solo envía el identificador del estudiante seleccionado. El servidor comprueba que pertenezca a la cartera activa del terapeuta y que sea un perfil sintético antes de consultar sus datos. No se permite seleccionar estudiantes de otras carteras ni perfiles no sintéticos.
 
-**Estos mensajes demuestran el contenido y el envío de las notificaciones; no constituyen una automatización horaria activa.** No se necesita configurar GitHub Actions, un Cron Job ni un secreto de programación.
+Todos los mensajes se enrutan a `EMAILJS_TEST_RECIPIENT`; nunca se envían a direcciones sintéticas `.invalid`. Cada pulsación envía nuevamente los cuatro mensajes. El envío es manual: no hay programación automática, GitHub Actions, Cron Job ni secreto de programación.
 
 La migración `013_email_notificaciones.sql` ya ejecutada se conserva en la base de datos, pero el flujo de demostración manual no depende de la bitácora que crea.
 
@@ -60,8 +61,9 @@ Configurar en el servicio web de Render, sin agregarlas al repositorio:
 - `EMAILJS_PUBLIC_KEY`: clave pública de EmailJS.
 - `EMAILJS_PRIVATE_KEY`: clave privada de EmailJS.
 - `EMAILJS_TEST_RECIPIENT`: dirección real controlada por el equipo para recibir todas las notificaciones de prueba.
-- `EMAILJS_TEST_STUDENT_CODE`: perfil sintético que simulará los correos (opcional; default `SYN-2026-001`).
 - `APP_BASE_URL`: URL pública de ResiliaUNT, por ejemplo `https://resiliaunt.onrender.com`.
+
+Ya no se necesita configurar `EMAILJS_TEST_STUDENT_CODE`: el terapeuta selecciona el perfil desde el panel.
 
 El destinatario de prueba debe mantenerse en Render. Nunca se debe usar una dirección `.invalid` como destinatario real.
 
