@@ -74,8 +74,14 @@ export async function sendEmailJsTestNotification(
     });
 
     if (!response.ok) {
-      // Avoid logging recipient addresses, template variables, or provider payloads.
-      console.error("[emailjs] Notification delivery failed:", response.status);
+      // EmailJS returns a short text error (for example, missing parameter or
+      // an invalid recipient). Log only that provider diagnostic, never the
+      // recipient, template variables, private key, or message content.
+      const providerError = (await response.text().catch(() => "")).slice(0, 400);
+      console.error("[emailjs] Notification delivery failed:", {
+        status: response.status,
+        reason: providerError || "No response body",
+      });
       return "failed";
     }
 
