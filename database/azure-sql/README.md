@@ -29,6 +29,8 @@ Ejecutar cada archivo en la base **ResiliaUNT_DB**, no en `master`, con SSMS, Az
 | 9 | `009_reparacion_calidad_sinteticos.sql` | Reparación de una cohorte generada con la semilla anterior; alinea registros y refresca DataMart |
 | 10 | `010_agenda_sintetica_futura.sql` | Incorpora próximas sesiones sintéticas para estudiantes que aún no tienen una cita futura; conserva el historial y no refresca el DataMart |
 | 11 | `011_habitos_multiples_por_dia.sql` | Crea el detalle normalizado de hábitos, migra el registro diario existente y conserva metas/apoyo en su grano diario |
+| 12 | `012_chatbot_alertas.sql` | Registra solicitudes de contacto y otros avisos operativos de Brújula/Nexo |
+| 13 | `013_email_notificaciones.sql` | Bitácora idempotente de confirmaciones, recordatorios y resúmenes enviados por EmailJS |
 
 Los archivos contienen instrucciones `GO`; no deben pegarse como una sola instrucción T-SQL en herramientas que no reconozcan ese separador. En ese caso, ejecutar los lotes por separado.
 
@@ -105,3 +107,17 @@ El procedimiento `etl_resiliencia.usp_cargar_datamart_resiliencia` realiza una r
 - Las rutas de aplicación incorporan autenticación Azure SQL para perfiles sintéticos, manteniendo el modo Supabase como alternativa de transición.
 - Los permisos SQL no sustituyen la autorización por rol y estudiante en el backend. Antes de usar datos no sintéticos se debe implementar y probar el filtrado por identidad/perfil en cada API; no exponer consultas irrestrictas del DataMart al navegador.
 - Ejecutar primero en `ResiliaUNT_DB` y validar los resultados antes de activar cualquier migración del backend.
+
+## Notificaciones automáticas por correo del estudiante
+
+El script `013_email_notificaciones.sql` crea `oltp_resiliencia.email_notificacion_log`. Debe ejecutarse después de `012_chatbot_alertas.sql` y no requiere recargar el DataMart. Guarda únicamente la clave del evento, estudiante, tipo, estado de envío e intentos; no almacena destinatarios, contenido del correo ni información clínica.
+
+La bitácora evita repetir una notificación que ya figura como enviada y permite reintentar eventos cuyo estado quedó en error. La aplicación usa esta tabla desde una ruta protegida invocada por GitHub Actions. En la etapa sintética, se procesa un único perfil de prueba (por defecto `SYN-2026-001`) y todos los mensajes llegan exclusivamente a `EMAILJS_TEST_RECIPIENT`; nunca se envían a correos `.invalid`.
+
+La ejecución programada contempla:
+- Recordatorio de sesión aproximadamente 24 horas antes de una sesión `Programada`.
+- Recordatorio diario si no existe registro para la fecha local.
+- Resumen de seguimiento cada lunes con conteos descriptivos de registros, hábitos, metas y próxima sesión.
+- Recordatorio cuando una meta activa tiene fecha objetivo dentro de los próximos tres días.
+
+El flujo requiere que Azure SQL esté habilitado, que EmailJS esté configurado en Render y que el secreto `RESILIAUNT_CRON_SECRET` exista como variable privada en Render y como secreto homónimo en GitHub Actions. No crea un Cron Job adicional de Render.
