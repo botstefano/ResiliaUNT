@@ -3,7 +3,7 @@ import "server-only";
 import sql, { type ConnectionPool } from "mssql";
 import type { AppProfile } from "@/lib/auth/context";
 import { getAzureVisibleStudentIds, bindIntegerList } from "@/lib/azure-sql/access";
-import { todayInPeru } from "@/lib/dates";
+import { formatSqlDateTimePeru, todayInPeru } from "@/lib/dates";
 
 type ChatStudent = {
   id_estudiante: number;
@@ -519,7 +519,11 @@ export async function buildAzureStudentContext(pool: ConnectionPool, profile: Ap
     },
     metasPersonales,
     proximasSesiones: sessions.recordset.map((row) => ({
-      fechaHora: row.inicio, modalidad: row.modalidad,
+      // DATETIME2 is stored as UTC; Brújula must show the local Peru time.
+      fechaHora: formatSqlDateTimePeru(
+        row.inicio instanceof Date ? row.inicio.toISOString() : String(row.inicio),
+      ),
+      modalidad: row.modalidad,
       sala: row.sala ?? (row.modalidad === "Virtual" ? "Virtual" : "No especificada"),
       terapeuta: row.terapeuta ?? "Profesional asignado",
     })),
