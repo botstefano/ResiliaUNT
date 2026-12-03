@@ -42,6 +42,12 @@ const SENSITIVE_PATTERNS = [
   /medicaci[oó]n|tratamiento|diagn[oó]stico/i,
 ];
 
+const CONTACT_REQUEST_PATTERNS = [
+  /\\b(?:quisiera|quiero|me\\s+gustar[ií]a|necesito|solicito)\\b[\\s\\S]{0,100}\\b(?:hablar|conversar|contactar|comunicarme)\\b[\\s\\S]{0,80}\\b(?:con\\s+)?(?:mi\\s+)?terapeuta\\b/i,
+  /\\b(?:contacto|comunicaci[oó]n)\\b[\\s\\S]{0,80}\\b(?:con\\s+)?(?:mi\\s+)?terapeuta\\b/i,
+  /\\b(?:mi\\s+)?terapeuta\\b[\\s\\S]{0,80}\\b(?:me\\s+)?(?:llame|contacte|hable|se\\s+comunique)\\b/i,
+];
+
 // Las preguntas de navegación frecuentes se responden sin el modelo para
 // evitar que invente cifras o funciones que el contexto no confirma.
 const GOALS_NAVIGATION_PATTERNS = [
@@ -182,6 +188,10 @@ function safeBridgeReply() {
   return "Gracias por contármelo. Entiendo que esta inquietud puede ser importante para ti. Puedo ayudarte con el uso de ResiliaUNT y con información general de la plataforma, pero no puedo evaluar síntomas ni darte orientación clínica personalizada. Tu terapeuta es la persona indicada para conversar sobre esto. Puedes solicitar que se registre un aviso de contacto desde este chat.";
 }
 
+function contactRequestReply() {
+  return "Entiendo que deseas conversar con tu terapeuta. No hay mensajería directa habilitada desde este chat, pero puedes solicitar que se registre un aviso de contacto para tu profesional asignado. Pulsa el botón «Solicitar contacto con mi terapeuta» que aparece debajo de este mensaje. El aviso se mostrará en Nexo, en «Avisos de seguimiento», cuando el profesional actualice esa sección. El aviso no incluye el contenido de esta conversación y no garantiza una respuesta inmediata.";
+}
+
 async function handleStudentCrisis(admin: any, studentId: number) {
   const alertCreated = await createStudentAlert(admin, studentId, "prioridad_seguridad");
   const status = alertCreated
@@ -260,6 +270,13 @@ export async function POST(request: Request) {
           ? await handleStudentCrisisAzure(app.pool, profile.id_estudiante!)
           : await handleStudentCrisis(admin, profile.id_estudiante!);
         return NextResponse.json(result);
+      }
+      if (CONTACT_REQUEST_PATTERNS.some((pattern) => pattern.test(parsed.data.message))) {
+        return NextResponse.json({
+          kind: "bridge",
+          reply: contactRequestReply(),
+          offerContact: true,
+        });
       }
       if (SENSITIVE_PATTERNS.some((pattern) => pattern.test(userText))) {
         return NextResponse.json({
