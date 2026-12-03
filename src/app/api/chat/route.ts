@@ -16,7 +16,12 @@ const schema = z.object({
   message: z.string().trim().min(1).max(1200),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
-    content: z.string().max(1200),
+    // Previous assistant replies can be longer than the current user message.
+    // Clip history before validating so a useful new question is not rejected.
+    content: z.preprocess(
+      (value) => typeof value === "string" ? value.slice(0, 1200) : value,
+      z.string().max(1200),
+    ),
   })).max(10).optional().default([]),
 });
 
@@ -42,6 +47,11 @@ const SENSITIVE_PATTERNS = [
 const GOALS_NAVIGATION_PATTERNS = [
   /\b(c[oó]mo|d[oó]nde)\b[\s\S]{0,100}\b(consultar|ver|revisar|encontrar|abrir|acceder)\b[\s\S]{0,80}\b(?:mis\s+)?metas?\b/i,
   /\b(c[oó]mo|d[oó]nde)\b[\s\S]{0,80}\b(?:mis\s+)?metas?\b/i,
+];
+const GOALS_LIST_PATTERNS = [
+  /\b(?:me\s+puedes\s+)?(?:decir|mostrar|listar|enumerar|indicar)\b[\s\S]{0,100}\b(?:mis\s+)?metas?\b/i,
+  /\b(?:cu[aá]les?\s+son|qu[eé]\s+metas?\s+tengo)\b/i,
+  /^\s*(?:¿\s*)?(?:mis\s+metas?|metas\s+personales)\s*\??\s*$/i,
 ];
 
 const systemPrompts = {
@@ -250,6 +260,34 @@ export async function POST(request: Request) {
           kind: "bridge",
           reply: safeBridgeReply(),
           offerContact: true,
+        });
+      }
+      if (GOALS_LIST_PATTERNS.some((pattern) => pattern.test(parsed.data.message))) {
+        if (app.backend === "azure" && azureStudentContext) {
+          const goals = azureStudentContext.metasPersonales.items;
+          const completed = goals.filter((goal) => goal.estado === "Cumplida").length;
+          const pending = goals.length - completed;
+          const reply = goals.length
+            ? [
+              "Estas son tus metas personales activas registradas:",
+              "",
+              ...goals.map((goal, index) => [
+                `${index + 1}. ${goal.descripcion}`,
+                `Categoría: ${goal.categoria}`,
+                `Estado: ${goal.estado}`,
+                `Fecha objetivo: ${goal.fechaObjetivo ?? "Sin fecha objetivo"}`,
+              ].join("\n")),
+              "",
+              `Resumen: ${goals.length} metas activas, ${completed} cumplidas y ${pending} pendientes.`,
+              "Puedes revisarlas en la sección Mis metas del portal.",
+            ].join("\n")
+            : "No tienes metas personales activas registradas actualmente. Puedes crear una desde la sección Mis metas del portal.";
+          return NextResponse.json({ kind: "answer", reply });
+        }
+
+        return NextResponse.json({
+          kind: "answer",
+          reply: "Puedes consultar tus metas personales en la sección **Mis metas** del portal del estudiante. Allí aparece el listado asociado a tu perfil. También puedes acceder directamente a /portal/metas.",
         });
       }
       if (GOALS_NAVIGATION_PATTERNS.some((pattern) => pattern.test(parsed.data.message))) {
