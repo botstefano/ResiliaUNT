@@ -1,0 +1,32 @@
+name: Temporary SQL Server local archive inspection
+
+on:
+  push:
+    branches:
+      - fix/sql-local-archive-inspection
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract SQL Server local package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/resilia-local-sql
+          unzip -l exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip
+          unzip -o exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip -d /tmp/resilia-local-sql
+          find /tmp/resilia-local-sql -type f -maxdepth 4 -print
+
+      - name: Upload extracted SQL files
+        uses: actions/upload-artifact@v4
+        with:
+          name: resiliaunt-sqlserver-local-extracted
+          path: /tmp/resilia-local-sql
+          if-no-files-found: error
