@@ -6,6 +6,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import MetricCard from "@/components/metric-card";
+import { lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 type MonthlyR1 = {
   mes: string;
@@ -86,6 +87,10 @@ function formatNumber(value: number | null | undefined, digits = 2) {
     : value.toLocaleString("es-PE", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
 
+function formatPercent(value: number | null | undefined) {
+  return value === null || value === undefined ? "—" : formatNumber(value, 1) + "%";
+}
+
 function monthLabel(value: string) {
   const [year, month] = value.split("-");
   return month + "/" + year.slice(2);
@@ -162,18 +167,32 @@ export default function ReportsWorkspace() {
     etiqueta: monthLabel(row.mes) + " · " + row.categoria,
     cumplidas: row.cumplidas,
     pendientes: row.pendientes,
+    cumplimientoPct: row.porcentaje,
+    pendientePct: row.porcentaje === null ? null : 100 - row.porcentaje,
     porcentaje: row.porcentaje,
+  })), [data]);
+
+  const brsChart = useMemo(() => (data?.r1.monthly ?? []).map((row) => ({
+    ...row,
+    porcentaje: scaleToPercentage(row.brsPromedio, 1, 5),
+  })), [data]);
+
+  const intrusiveChart = useMemo(() => (data?.r1.monthly ?? []).map((row) => ({
+    ...row,
+    porcentaje: lowerIsBetterPercentage(row.intrusivosPromedio, 5),
   })), [data]);
 
   const supportChart = useMemo(() => (data?.r3.support ?? []).map((row) => ({
     etiqueta: monthLabel(row.mes) + " · " + row.nivel,
     registros: row.registros,
     interacciones: row.interaccionesPromedio,
+    porcentaje: targetAttainmentPercentage(row.interaccionesPromedio, 5),
   })), [data]);
 
   const growthChart = useMemo(() => (data?.r4.growth ?? []).map((row) => ({
     etiqueta: monthLabel(row.mes) + " · " + row.version,
     promedio: row.promedio,
+    porcentaje: scaleToPercentage(row.promedio, 0, 105),
     evaluaciones: row.evaluaciones,
   })), [data]);
 
@@ -195,6 +214,10 @@ export default function ReportsWorkspace() {
   }
 
   if (loading) return <p className="text-sm text-muted">Cargando reportes dimensionales...</p>;
+
+  const goalDoneTotal = (data?.r3.goals ?? []).reduce((sum, row) => sum + row.cumplidas, 0);
+  const goalPendingTotal = (data?.r3.goals ?? []).reduce((sum, row) => sum + row.pendientes, 0);
+  const ptgiCount = (data?.r4.growth ?? []).reduce((sum, row) => sum + row.evaluaciones, 0);
 
   return (
     <div className="space-y-6">
@@ -242,11 +265,11 @@ export default function ReportsWorkspace() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="BRS promedio" value={formatNumber(data?.summary?.promedioBRS)} note={(data?.summary?.evaluacionesBRS ?? 0) + " evaluaciones · escala 1–5"} />
-        <MetricCard label="Intrusivos (7 días)" value={formatNumber(data?.summary?.promedioIntrusivos7Dias)} note="Promedio diario con período de referencia homogéneo" accent="bg-amber-500" />
-        <MetricCard label="Cumplimiento de metas" value={data?.summary?.porcentajeMetas == null ? "—" : formatNumber(data.summary.porcentajeMetas, 1) + "%"} note="Cumplidas / (cumplidas + pendientes)" accent="bg-indigo-500" />
-        <MetricCard label="Interacciones sociales" value={formatNumber(data?.summary?.interaccionesSocialesPromedio)} note="Promedio de registros diarios" accent="bg-sky-500" />
-        <MetricCard label="PTGI-21 promedio" value={formatNumber(data?.summary?.promedioPTGI21, 1)} note="Medida complementaria · escala 0–105" accent="bg-violet-500" />
+        <MetricCard label="Resiliencia · equivalencia porcentual" value={formatPercent(scaleToPercentage(data?.summary?.promedioBRS, 1, 5))} note={"BRS original: " + formatNumber(data?.summary?.promedioBRS) + " / 5 · " + (data?.summary?.evaluacionesBRS ?? 0) + " evaluaciones"} />
+        <MetricCard label="Índice favorable · intrusivos" value={formatPercent(lowerIsBetterPercentage(data?.summary?.promedioIntrusivos7Dias, 5))} note={"Valor original: " + formatNumber(data?.summary?.promedioIntrusivos7Dias) + " · referencia de 7 días · umbral operativo superior: 5"} accent="bg-amber-500" />
+        <MetricCard label="Cumplimiento de metas" value={formatPercent(data?.summary?.porcentajeMetas ?? null)} note={"Porcentaje real · " + goalDoneTotal + " cumplidas / " + (goalDoneTotal + goalPendingTotal) + " registradas"} accent="bg-indigo-500" />
+        <MetricCard label="Red de apoyo · interacciones" value={formatPercent(targetAttainmentPercentage(data?.summary?.interaccionesSocialesPromedio, 5))} note={"Promedio original: " + formatNumber(data?.summary?.interaccionesSocialesPromedio) + " interacciones · referencia operativa: 5"} accent="bg-sky-500" />
+        <MetricCard label="Crecimiento postraumático · PTGI-21" value={formatPercent(scaleToPercentage(data?.summary?.promedioPTGI21, 0, 105))} note={"Puntaje original: " + formatNumber(data?.summary?.promedioPTGI21, 1) + " / 105 · " + ptgiCount + " evaluaciones validadas"} accent="bg-violet-500" />
       </section>
 
       <section className="rounded-2xl border border-line bg-white p-5 shadow-soft">
@@ -263,12 +286,15 @@ export default function ReportsWorkspace() {
             <h3 className="mb-2 text-sm font-medium">Resiliencia BRS</h3>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data?.r1.monthly ?? []}>
+                <LineChart data={brsChart}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="mes" tickFormatter={monthLabel} tick={{ fontSize: 11 }} />
-                  <YAxis domain={[0, 5]} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="brsPromedio" name="BRS promedio (1–5)" stroke="#397D79" strokeWidth={2.5} dot={false} connectNulls />
+                  <YAxis domain={[0, 100]} tickFormatter={(value) => value + "%"} tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(value, _name, item) => {
+                    const point = item.payload as (typeof brsChart)[number];
+                    return [formatNumber(Number(value), 1) + "% · original: " + formatNumber(point.brsPromedio) + " / 5", "Resiliencia"];
+                  }} />
+                  <Line type="monotone" dataKey="porcentaje" name="Resiliencia (%)" stroke="#397D79" strokeWidth={2.5} dot={false} connectNulls />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -277,12 +303,15 @@ export default function ReportsWorkspace() {
             <h3 className="mb-2 text-sm font-medium">Pensamientos intrusivos (referencia de 7 días)</h3>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data?.r1.monthly ?? []}>
+                <LineChart data={intrusiveChart}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="mes" tickFormatter={monthLabel} tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="intrusivosPromedio" name="Promedio diario" stroke="#D18A48" strokeWidth={2.5} dot={false} connectNulls />
+                  <YAxis domain={[0, 100]} tickFormatter={(value) => value + "%"} tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(value, _name, item) => {
+                    const point = item.payload as (typeof intrusiveChart)[number];
+                    return [formatNumber(Number(value), 1) + "% · original: " + formatNumber(point.intrusivosPromedio) + " (7 días)", "Índice favorable"];
+                  }} />
+                  <Line type="monotone" dataKey="porcentaje" name="Índice favorable (%)" stroke="#D18A48" strokeWidth={2.5} dot={false} connectNulls />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -362,11 +391,14 @@ export default function ReportsWorkspace() {
                 <BarChart data={goalsChart} margin={{ bottom: 44 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="etiqueta" angle={-32} textAnchor="end" interval={0} height={70} tick={{ fontSize: 10 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
+                  <YAxis domain={[0, 100]} tickFormatter={(value) => value + "%"} tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(value, name, item) => {
+                    const point = item.payload as (typeof goalsChart)[number];
+                    return [formatNumber(Number(value), 1) + "% · " + point.cumplidas + " cumplidas / " + (point.cumplidas + point.pendientes) + " metas", String(name)];
+                  }} />
                   <Legend />
-                  <Bar dataKey="cumplidas" name="Cumplidas" stackId="goals" fill="#397D79" />
-                  <Bar dataKey="pendientes" name="Pendientes" stackId="goals" fill="#D6A15C" />
+                  <Bar dataKey="cumplimientoPct" name="Cumplimiento" stackId="goals" fill="#397D79" />
+                  <Bar dataKey="pendientePct" name="Pendiente" stackId="goals" fill="#D6A15C" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -378,9 +410,12 @@ export default function ReportsWorkspace() {
                 <BarChart data={supportChart} margin={{ bottom: 44 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="etiqueta" angle={-32} textAnchor="end" interval={0} height={70} tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="interacciones" name="Interacciones promedio" fill="#6B8CBF" radius={[5, 5, 0, 0]} />
+                  <YAxis domain={[0, 100]} tickFormatter={(value) => value + "%"} tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(value, _name, item) => {
+                    const point = item.payload as (typeof supportChart)[number];
+                    return [formatNumber(Number(value), 1) + "% · original: " + formatNumber(point.interacciones) + " interacciones", "Red de apoyo"];
+                  }} />
+                  <Bar dataKey="porcentaje" name="Referencia de interacción (%)" fill="#6B8CBF" radius={[5, 5, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -416,22 +451,25 @@ export default function ReportsWorkspace() {
             <LineChart data={growthChart}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="etiqueta" tick={{ fontSize: 10 }} interval={0} angle={-24} textAnchor="end" height={65} />
-              <YAxis domain={[0, 105]} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="promedio" name="Puntaje global PTGI-21 (0–105)" stroke="#7B67A8" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+              <YAxis domain={[0, 100]} tickFormatter={(value) => value + "%"} tick={{ fontSize: 11 }} />
+              <Tooltip formatter={(value, _name, item) => {
+                const point = item.payload as (typeof growthChart)[number];
+                return [formatNumber(Number(value), 1) + "% · original: " + formatNumber(point.promedio, 1) + " / 105", "PTGI-21"];
+              }} />
+              <Line type="monotone" dataKey="porcentaje" name="PTGI-21 (%)" stroke="#7B67A8" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
             </LineChart>
           </ResponsiveContainer>
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[440px] text-left text-xs">
-            <thead><tr className="border-b border-line text-muted"><th className="py-2 pr-3">Mes</th><th className="py-2 pr-3">Versión</th><th className="py-2 pr-3">Evaluaciones</th><th className="py-2">Promedio global</th></tr></thead>
+            <thead><tr className="border-b border-line text-muted"><th className="py-2 pr-3">Mes</th><th className="py-2 pr-3">Versión</th><th className="py-2 pr-3">Evaluaciones</th><th className="py-2">Porcentaje · puntaje original</th></tr></thead>
             <tbody>
               {(data?.r4.growth ?? []).map((row, index) => (
                 <tr key={row.mes + row.version + index} className="border-b border-line last:border-0">
                   <td className="py-2.5 pr-3">{monthLabel(row.mes)}</td>
                   <td className="py-2.5 pr-3">{row.version}</td>
                   <td className="py-2.5 pr-3 tabular-nums">{row.evaluaciones}</td>
-                  <td className="py-2.5 tabular-nums">{formatNumber(row.promedio, 1)} / 105</td>
+                  <td className="py-2.5 tabular-nums"><span className="font-semibold">{formatPercent(scaleToPercentage(row.promedio, 0, 105))}</span><span className="mt-1 block text-muted">{formatNumber(row.promedio, 1)} / 105</span></td>
                 </tr>
               ))}
             </tbody>
