@@ -69,3 +69,43 @@ export function pearsonCorrelation(
   if (denominator === 0) return null;
   return Math.max(-1, Math.min(1, covariance / denominator));
 }
+
+
+/** Convierte una escala acotada a 0–100 sin alterar el dato original. */
+export function scaleToPercentage(
+  value: number | null | undefined,
+  minimum: number,
+  maximum: number,
+): number | null {
+  if (
+    value === null || value === undefined ||
+    !Number.isFinite(value) || !Number.isFinite(minimum) ||
+    !Number.isFinite(maximum) || maximum <= minimum
+  ) return null;
+  return Math.min(100, Math.max(0, ((value - minimum) / (maximum - minimum)) * 100));
+}
+
+/** Índice visual favorable para una frecuencia: 100% en cero y 0% al alcanzar la referencia superior. */
+export function lowerIsBetterPercentage(
+  value: number | null | undefined,
+  upperReference: number,
+): number | null {
+  if (
+    value === null || value === undefined ||
+    !Number.isFinite(value) || !Number.isFinite(upperReference) ||
+    upperReference <= 0
+  ) return null;
+  return Math.min(100, Math.max(0, (1 - value / upperReference) * 100));
+}
+
+/** Avance frente a una meta operativa, limitado a 100%. */
+export function targetAttainmentPercentage(
+  value: number | null | undefined,
+  target: number,
+): number | null {
+  if (
+    value === null || value === undefined ||
+    !Number.isFinite(value) || !Number.isFinite(target) || target <= 0
+  ) return null;
+  return Math.min(100, Math.max(0, (value / target) * 100));
+}
