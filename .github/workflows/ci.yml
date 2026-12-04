@@ -37,19 +37,3 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-
-      - name: Extract local SQL Server package for inspection
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/resilia-local-sql
-          unzip -l exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip
-          unzip -o exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip -d /tmp/resilia-local-sql
-          find /tmp/resilia-local-sql -type f -maxdepth 4 -print
-
-      - name: Upload extracted SQL files
-        uses: actions/upload-artifact@v4
-        with:
-          name: resiliaunt-sqlserver-local-extracted
-          path: /tmp/resilia-local-sql
-          if-no-files-found: error
