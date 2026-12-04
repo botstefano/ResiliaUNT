@@ -22,18 +22,109 @@ jobs:
           ref: export/sql-server-local-2026-12-03
           path: export-source
 
-      - name: Extract SQL Server local package
+      - name: Inspect and recover SQL package without executing SQL
         shell: bash
         run: |
-          set -euo pipefail
           mkdir -p /tmp/resilia-local-sql
-          unzip -l export-source/exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip
-          unzip -o export-source/exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip -d /tmp/resilia-local-sql
-          find /tmp/resilia-local-sql -maxdepth 4 -type f -print
+          python3 - <<'PY'
+          import binascii
+          import pathlib
+          import struct
+          import zipfile
+          import zlib
 
-      - name: Upload extracted SQL files
+          archive = pathlib.Path("export-source/exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip")
+          data = archive.read_bytes()
+          print("ARCHIVE_BYTES", len(data))
+          for signature, label in [
+              (b"PK\x03\x04", "LOCAL_HEADER"),
+              (b"PK\x01\x02", "CENTRAL_HEADER"),
+              (b"PK\x05\x06", "END_DIRECTORY"),
+              (b"PK\x07\x08", "DATA_DESCRIPTOR"),
+          ]:
+              offsets = []
+              start = 0
+              while True:
+                  offset = data.find(signature, start)
+                  if offset < 0:
+                      break
+                  offsets.append(offset)
+                  start = offset + 1
+              print(label, offsets)
+
+          try:
+              with zipfile.ZipFile(archive) as zf:
+                  print("ZIPFILE_ENTRIES", zf.namelist())
+                  for info in zf.infolist():
+                      print("ENTRY", info.filename, info.file_size, info.compress_size, info.compress_type)
+                      try:
+                          zf.extract(info, "/tmp/resilia-local-sql")
+                      except Exception as exc:
+                          print("ENTRY_EXTRACT_ERROR", info.filename, repr(exc))
+          except Exception as exc:
+              print("ZIPFILE_ERROR", repr(exc))
+
+          # Salvage individual local-file records if the central directory is malformed.
+          signature = b"PK\x03\x04"
+          position = 0
+          recovered = 0
+          while True:
+              offset = data.find(signature, position)
+              if offset < 0 or offset + 30 > len(data):
+                  break
+              try:
+                  fields = struct.unpack_from("<IHHHHHIIIHH", data, offset)
+                  sig, version, flags, method, mtime, mdate, crc, csize, usize, name_len, extra_len = fields
+                  if sig != 0x04034B50:
+                      position = offset + 4
+                      continue
+                  name_start = offset + 30
+                  name_end = name_start + name_len
+                  data_start = name_end + extra_len
+                  filename = data[name_start:name_end].decode("utf-8", "replace")
+                  print("LOCAL_ENTRY", offset, repr(filename), "method", method, "flags", flags,
+                        "compressed", csize, "uncompressed", usize)
+                  if flags & 0x08:
+                      # A data descriptor makes the compressed length unavailable in this header.
+                      position = data_start
+                      continue
+                  compressed = data[data_start:data_start + csize]
+                  if len(compressed) != csize:
+                      print("LOCAL_ENTRY_TRUNCATED", filename)
+                      position = data_start + len(compressed)
+                      continue
+                  if method == 0:
+                      raw = compressed
+                  elif method == 8:
+                      raw = zlib.decompress(compressed, -15)
+                  else:
+                      print("LOCAL_ENTRY_UNSUPPORTED_METHOD", method)
+                      position = data_start + csize
+                      continue
+                  if len(raw) != usize:
+                      print("LOCAL_ENTRY_SIZE_MISMATCH", filename, len(raw), usize)
+                  actual_crc = binascii.crc32(raw) & 0xffffffff
+                  if actual_crc != crc:
+                      print("LOCAL_ENTRY_CRC_MISMATCH", filename, hex(actual_crc), hex(crc))
+                  safe_name = pathlib.Path(filename).name
+                  if safe_name and safe_name.lower().endswith(".sql"):
+                      target = pathlib.Path("/tmp/resilia-local-sql") / safe_name
+                      target.write_bytes(raw)
+                      recovered += 1
+                      print("RECOVERED_SQL", target, "bytes", len(raw))
+                  position = data_start + csize
+              except Exception as exc:
+                  print("LOCAL_RECORD_ERROR", offset, repr(exc))
+                  position = offset + 4
+          print("RECOVERED_SQL_COUNT", recovered)
+          print("RECOVERED_FILES", [str(p) for p in pathlib.Path("/tmp/resilia-local-sql").glob("*")])
+          PY
+
+      - name: Upload archive and recovered SQL files
         uses: actions/upload-artifact@v4
         with:
-          name: resiliaunt-sqlserver-local-extracted
-          path: /tmp/resilia-local-sql
+          name: resiliaunt-sqlserver-local-inspection
+          path: |
+            export-source/exports/sql-server-local/ResiliaUNT_SQLServer_Local.zip
+            /tmp/resilia-local-sql
           if-no-files-found: error
