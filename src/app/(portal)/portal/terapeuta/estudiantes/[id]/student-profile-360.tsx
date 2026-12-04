@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import MetricCard from "@/components/metric-card";
 import DashboardChart from "@/components/dashboard-chart";
 import { formatSqlDateOnly, formatSqlDateTimePeru } from "@/lib/dates";
+import { lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 type ProfileData = {
   student: { id_estudiante: number; codigo_universitario: string; nombre_visible: string; ciclo_academico: number | null; turno: string | null };
@@ -45,6 +46,7 @@ type ProfileData = {
 
 const avg = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const fmt = (value: number | null, suffix = "") => value === null ? "—" : value.toFixed(1) + suffix;
+const fmtPct = (value: number | null) => fmt(value, "%");
 
 export default function StudentProfile360({ studentId, canManage = false }: { studentId: string; canManage?: boolean }) {
   const [data, setData] = useState<ProfileData | null>(null);
@@ -166,6 +168,17 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
     : avg(data.evaluations.map((row) => (Number(row.pensamientos_intrusivos) / Math.max(1, row.periodo_referencia_dias)) * 30));
   const goalDone = data.goals.filter((goal) => goal.ultimo_estado === "Cumplida").length;
   const goalPct = data.goals.length ? (goalDone / data.goals.length) * 100 : null;
+  const resiliencePct = isAzure
+    ? scaleToPercentage(brsAverage, 1, 5)
+    : scaleToPercentage(brsAverage, 0, 100);
+  const intrusivePct = isAzure
+    ? lowerIsBetterPercentage(intrusiveAverage, 5)
+    : lowerIsBetterPercentage(intrusiveAverage, 150);
+  const supportInteractions = latestNetwork ? Number(latestNetwork.interacciones_sociales) : null;
+  const supportPct = targetAttainmentPercentage(supportInteractions, 5);
+  const supportDescription = latestNetwork
+    ? "Último registro: " + supportInteractions + " interacciones · nivel percibido: " + (latestNetwork.nivel_apoyo ?? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa")) + " · referencia operativa: 5"
+    : "Sin registros de interacciones sociales";
 
   return (
     <div>
@@ -180,15 +193,15 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label={isAzure ? "BRS promedio (1–5)" : "Índice de resiliencia"} value={fmt(brsAverage)} note={isAzure ? (data.brs?.length ?? 0) + " mediciones BRS completadas" : data.evaluations.length + " evaluaciones registradas"} />
-        <MetricCard label="Pensamientos intrusivos" value={fmt(intrusiveAverage)} note={isAzure ? "Promedio con referencia de 7 días" : "Frecuencia normalizada a 30 días"} accent="bg-amber-500" />
-        <MetricCard label="Metas personales cumplidas" value={fmt(goalPct, "%")} note={data.goals.length + " metas activas, último estado observado"} accent="bg-indigo-500" />
-        <MetricCard label="Nivel percibido de apoyo" value={latestNetwork ? (latestNetwork.nivel_apoyo ?? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa")) : "—"} note={latestNetwork ? "Último registro: " + formatSqlDateOnly(latestNetwork.fecha) : "Sin valoraciones registradas"} accent="bg-sky-500" />
+        <MetricCard label="Resiliencia · equivalencia porcentual" value={fmtPct(resiliencePct)} note={(isAzure ? "BRS original: " + fmt(brsAverage) + " / 5 · rango 1–5" : "Valor original: " + fmt(brsAverage) + " / 100") + (isAzure ? " · " + brsValidated.length + " mediciones validadas" : " · " + data.evaluations.length + " evaluaciones")} />
+        <MetricCard label="Índice favorable · pensamientos intrusivos" value={fmtPct(intrusivePct)} note={"Valor original: " + fmt(intrusiveAverage) + (isAzure ? " · referencia de 7 días" : " por 30 días") + " · referencia operativa: 5 por período (Azure) o 150 por 30 días"} accent="bg-amber-500" />
+        <MetricCard label="Metas personales cumplidas" value={fmtPct(goalPct)} note={goalDone + " de " + data.goals.length + " metas activas en estado Cumplida"} accent="bg-indigo-500" />
+        <MetricCard label="Red de apoyo · interacciones" value={fmtPct(supportPct)} note={supportDescription} accent="bg-sky-500" />
       </section>
 
       <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
         <h2 className="font-semibold">Tendencia de indicadores</h2>
-        <p className="mt-1 text-xs text-muted">BRS validada y pensamientos intrusivos se muestran por separado; los períodos de referencia no se mezclan.</p>
+        <p className="mt-1 text-xs text-muted">La tendencia está expresada en porcentajes de referencia; al pasar el cursor se conservan los valores originales y sus escalas.</p>
         <div className="mt-4"><DashboardChart data={trend} variant={isAzure ? "azure" : "legacy"} /></div>
       </section>
 
@@ -225,8 +238,9 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
                     </div>
                     <p className="mt-1 text-xs text-muted">{row.version_instrumento} · {row.respuestas}/6 respuestas</p>
                     <p className="mt-2 text-sm font-semibold tabular-nums">
-                      {row.estado_evaluacion === "Validada" ? Number(row.puntaje_brs_promedio).toFixed(2) + " / 5" : "Pendiente de revisión"}
+                      {row.estado_evaluacion === "Validada" ? fmtPct(scaleToPercentage(Number(row.puntaje_brs_promedio), 1, 5)) + " · equivalente" : "Pendiente de revisión"}
                     </p>
+                    {row.estado_evaluacion === "Validada" && <p className="mt-1 text-xs text-muted">Puntaje original: {Number(row.puntaje_brs_promedio).toFixed(2)} / 5</p>}
                     {canManage && row.estado_evaluacion === "Completa" && row.consentimiento_registrado && Number(row.respuestas) === 6 && (
                       <button type="button" disabled={actionBusy} onClick={() => validateAssessment("BRS-6", row.id_evaluacion_brs)}
                         className="mt-3 rounded-lg bg-brand-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
@@ -240,7 +254,7 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
 
             <div>
               <h3 className="text-sm font-semibold">PTGI-21 · Crecimiento postraumático</h3>
-              <p className="mt-1 text-xs text-muted">{ptgiAssessments.length} aplicaciones registradas · promedio validado {ptgiAverage === null ? "—" : ptgiAverage.toFixed(1) + " / 105"}</p>
+              <p className="mt-1 text-xs text-muted">{ptgiAssessments.length} aplicaciones registradas · promedio validado {ptgiAverage === null ? "—" : fmtPct(scaleToPercentage(ptgiAverage, 0, 105)) + " · original " + ptgiAverage.toFixed(1) + " / 105"}</p>
               <div className="mt-3 space-y-3">
                 {ptgiAssessments.length ? ptgiAssessments.map((row) => (
                   <article key={row.id_evaluacion_cpt} className="rounded-xl border border-line p-3">
@@ -250,8 +264,9 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
                     </div>
                     <p className="mt-1 text-xs text-muted">{row.version_instrumento} · {row.respuestas}/21 respuestas</p>
                     <p className="mt-2 text-sm font-semibold tabular-nums">
-                      {row.estado_evaluacion === "Validada" ? Number(row.puntaje_total_cpt).toFixed(0) + " / 105" : row.estado_evaluacion === "Incompleta" ? "Autorizada · pendiente de respuesta" : "Pendiente de revisión"}
+                      {row.estado_evaluacion === "Validada" ? fmtPct(scaleToPercentage(Number(row.puntaje_total_cpt), 0, 105)) + " · equivalente" : row.estado_evaluacion === "Incompleta" ? "Autorizada · pendiente de respuesta" : "Pendiente de revisión"}
                     </p>
+                    {row.estado_evaluacion === "Validada" && <p className="mt-1 text-xs text-muted">Puntaje original: {Number(row.puntaje_total_cpt).toFixed(0)} / 105</p>}
                     {canManage && row.estado_evaluacion === "Completa" && row.consentimiento_registrado && Number(row.respuestas) === 21 && (
                       <button type="button" disabled={actionBusy} onClick={() => validateAssessment("PTGI-21", row.id_evaluacion_cpt)}
                         className="mt-3 rounded-lg bg-brand-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
