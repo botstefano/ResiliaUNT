@@ -1,0 +1,31 @@
+name: Export Azure SQL first five
+on:
+  push:
+    branches:
+      - export/azure-sql-first-five
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Package the first five Azure SQL scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ResiliaUNT_Azure_SQL_Primeros_5
+          cp database/azure-sql/001_oltp.sql ResiliaUNT_Azure_SQL_Primeros_5/
+          cp database/azure-sql/002_datamart.sql ResiliaUNT_Azure_SQL_Primeros_5/
+          cp database/azure-sql/003_seed_sintetico.sql ResiliaUNT_Azure_SQL_Primeros_5/
+          cp database/azure-sql/004_etl_resiliencia.sql ResiliaUNT_Azure_SQL_Primeros_5/
+          cp database/azure-sql/005_vistas_analiticas.sql ResiliaUNT_Azure_SQL_Primeros_5/
+          zip -qr ResiliaUNT_Azure_SQL_Primeros_5.zip ResiliaUNT_Azure_SQL_Primeros_5
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ResiliaUNT_Azure_SQL_Primeros_5
+          path: ResiliaUNT_Azure_SQL_Primeros_5.zip
+          if-no-files-found: error
+          retention-days: 3
