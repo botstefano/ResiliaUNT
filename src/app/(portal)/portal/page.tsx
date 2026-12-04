@@ -3,8 +3,10 @@ import DashboardChart from "@/components/dashboard-chart";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureDashboardSummary } from "@/lib/azure-sql/dashboard";
 import { emptyDashboard, type DashboardSummary } from "@/lib/analytics/dashboard";
+import { lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 const format = (value: number | null, suffix = "") => value === null ? "—" : value.toFixed(1) + suffix;
+const formatPct = (value: number | null) => format(value, "%");
 
 export default async function PortalHomePage() {
   const app = await getApplicationContext();
@@ -28,16 +30,31 @@ export default async function PortalHomePage() {
 
   const isStudent = profile?.rol === "estudiante";
   const isAzure = app.backend === "azure";
+  const resiliencePct = isAzure
+    ? scaleToPercentage(summary.resilience, 1, 5)
+    : scaleToPercentage(summary.resilience, 0, 100);
+  const intrusivePct = isAzure
+    ? lowerIsBetterPercentage(summary.intrusivePer30Days, 5)
+    : lowerIsBetterPercentage(summary.intrusivePer30Days, 150);
+  const supportPct = isAzure
+    ? targetAttainmentPercentage(summary.interactionsAvg, 5)
+    : summary.activeSupportPct;
+  const resilienceNote = isAzure
+    ? "BRS original: " + format(summary.resilience) + " / 5 · conversión lineal del rango 1–5"
+    : "Valor original: " + format(summary.resilience) + " / 100";
   const intrusiveNote = isAzure
-    ? "Promedio del período de referencia de " + (summary.intrusiveReferenceDays ?? 7) + " días; no se normaliza a 30 días"
-    : "Frecuencia promedio normalizada a 30 días";
+    ? "Valor original: " + format(summary.intrusivePer30Days) + " · referencia de " + (summary.intrusiveReferenceDays ?? 7) + " días · referencia operativa: 5"
+    : "Valor original: " + format(summary.intrusivePer30Days) + " por 30 días · referencia operativa: 150 por 30 días";
+  const supportNote = isAzure
+    ? "Promedio original: " + format(summary.interactionsAvg) + " interacciones · referencia operativa: 5"
+    : "Red activa en aproximadamente " + Math.round((summary.activeSupportPct ?? 0) * summary.supportStudentsCount / 100) + " de " + summary.supportStudentsCount + " estudiantes";
   return (
     <>
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-brand-700">{isStudent ? "Mi espacio" : "Panel de seguimiento"}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">{isStudent ? "Mi progreso" : "Resumen general"}</h1>
-          <p className="mt-2 text-sm text-muted">Indicadores descriptivos del período móvil de 12 meses. Los datos visibles dependen de tu perfil y asignaciones.</p>
+          <p className="mt-2 text-sm text-muted">Indicadores descriptivos del período móvil de 12 meses. Los porcentajes muestran equivalencias de referencia; debajo se conserva la medición original.</p>
         </div>
         <a href="/api/reports/export" download
           className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-soft hover:bg-canvas">
@@ -50,10 +67,10 @@ export default async function PortalHomePage() {
       </div>}
 
       <section aria-label="Indicadores oficiales" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label={isAzure ? "BRS promedio (1–5)" : "Índice de resiliencia"} value={format(summary.resilience)} note={summary.evaluatedStudentsCount + " estudiantes · " + summary.evaluationsCount + " evaluaciones; cada estudiante cuenta una vez"} />
-        <MetricCard label="Pensamientos intrusivos" value={format(summary.intrusivePer30Days)} note={intrusiveNote} accent="bg-amber-500" />
-        <MetricCard label="Cumplimiento de metas" value={format(summary.goalCompletionPct, "%")} note={isAzure ? summary.goalsCount + " registros diarios de metas en el período" : summary.goalsCount + " metas con estado observado en el período"} accent="bg-indigo-500" />
-        <MetricCard label={isAzure ? "Interacciones sociales promedio" : "Red de apoyo activa"} value={isAzure ? format(summary.interactionsAvg) : format(summary.activeSupportPct, "%")} note={isAzure ? summary.supportEvaluationsCount + " registros diarios" : summary.supportStudentsCount + " estudiantes · última valoración de cada uno en el período"} accent="bg-sky-500" />
+        <MetricCard label="Resiliencia · equivalencia porcentual" value={formatPct(resiliencePct)} note={resilienceNote + (isStudent ? " · " + summary.evaluationsCount + " evaluaciones propias" : " · " + summary.evaluatedStudentsCount + " estudiantes · " + summary.evaluationsCount + " evaluaciones")} />
+        <MetricCard label="Índice favorable · pensamientos intrusivos" value={formatPct(intrusivePct)} note={intrusiveNote} accent="bg-amber-500" />
+        <MetricCard label="Cumplimiento de metas" value={formatPct(summary.goalCompletionPct)} note={(isAzure ? summary.goalsCount + " registros diarios de metas" : summary.goalsCount + " metas observadas") + " · porcentaje real: cumplidas / total"} accent="bg-indigo-500" />
+        <MetricCard label={isAzure ? "Red de apoyo · interacciones" : "Red de apoyo activa"} value={formatPct(supportPct)} note={supportNote} accent="bg-sky-500" />
       </section>
 
       <div className="mt-7 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
@@ -66,7 +83,7 @@ export default async function PortalHomePage() {
         </section>
         <section className="rounded-2xl border border-line bg-white p-5 shadow-soft">
           <h2 className="font-semibold">Variables complementarias</h2>
-          <p className="mt-1 text-xs text-muted">No constituyen KPI oficiales adicionales.</p>
+          <p className="mt-1 text-xs text-muted">Variables complementarias; se conserva su unidad cuando no existe un denominador válido para expresarlas como porcentaje.</p>
           <div className="mt-7 space-y-6">
             {!isAzure && <div><p className="text-sm text-muted">Contactos activos promedio</p><p className="mt-1 text-2xl font-semibold">{format(summary.activeContactsAvg)}</p></div>}
             <div className="h-px bg-line" />
@@ -82,8 +99,8 @@ export default async function PortalHomePage() {
                 <div className="h-px bg-line" />
                 <div>
                   <p className="text-sm text-muted">MO-PTG-01 · PTGI-21 global</p>
-                  <p className="mt-1 text-2xl font-semibold">{format(summary.ptgiAverage ?? null)}</p>
-                  <p className="mt-1 text-xs text-muted">Escala 0–105 · {summary.ptgiCount ?? 0} evaluaciones · medida complementaria separada de BRS</p>
+                  <p className="mt-1 text-2xl font-semibold">{formatPct(scaleToPercentage(summary.ptgiAverage ?? null, 0, 105))}</p>
+                  <p className="mt-1 text-xs text-muted">Puntaje original: {format(summary.ptgiAverage ?? null)} / 105 · {summary.ptgiCount ?? 0} evaluaciones · medida complementaria separada de BRS</p>
                 </div>
               </>
             )}
