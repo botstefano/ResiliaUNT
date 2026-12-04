@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { average, latestByKey, normalizeTo30Days, pearsonCorrelation, percentage } from "../src/lib/analytics/kpi";
+import {
+  average, latestByKey, lowerIsBetterPercentage, normalizeTo30Days,
+  pearsonCorrelation, percentage, scaleToPercentage, targetAttainmentPercentage,
+} from "../src/lib/analytics/kpi";
 
 describe("cálculo de indicadores ResiliaUNT", () => {
   it("devuelve null cuando no hay observaciones", () => {
@@ -21,6 +24,27 @@ describe("cálculo de indicadores ResiliaUNT", () => {
   it("calcula porcentajes y protege denominadores vacíos", () => {
     expect(percentage(3, 4)).toBe(75);
     expect(percentage(0, 0)).toBeNull();
+  });
+
+  it("convierte una escala acotada a porcentaje y limita los extremos", () => {
+    expect(scaleToPercentage(4, 1, 5)).toBe(75);
+    expect(scaleToPercentage(0.8, 0, 1)).toBe(80);
+    expect(scaleToPercentage(6, 1, 5)).toBe(100);
+    expect(scaleToPercentage(null, 1, 5)).toBeNull();
+    expect(scaleToPercentage(3, 5, 1)).toBeNull();
+  });
+
+  it("convierte frecuencias menores en un índice favorable", () => {
+    expect(lowerIsBetterPercentage(0, 5)).toBe(100);
+    expect(lowerIsBetterPercentage(2.5, 5)).toBe(50);
+    expect(lowerIsBetterPercentage(6, 5)).toBe(0);
+    expect(lowerIsBetterPercentage(null, 5)).toBeNull();
+  });
+
+  it("calcula el avance de una meta operativa con tope de 100%", () => {
+    expect(targetAttainmentPercentage(2.5, 5)).toBe(50);
+    expect(targetAttainmentPercentage(8, 5)).toBe(100);
+    expect(targetAttainmentPercentage(null, 5)).toBeNull();
   });
 
   it("conserva solo la observación más reciente por estudiante", () => {
