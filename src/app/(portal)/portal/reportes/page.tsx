@@ -16,7 +16,7 @@ export default async function ReportsPage() {
           <p className="text-sm font-medium text-brand-700">Inteligencia de negocios</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Reportes analíticos</h1>
           <p className="mt-2 text-sm text-muted">
-            Cuatro reportes dimensionales para la evolución clínica, hábitos, metas, red de apoyo y crecimiento postraumático.
+            Cuatro reportes dimensionales para la evolución clínica, hábitos, metas, red de apoyo y crecimiento postraumático. Los indicadores se muestran en porcentajes de referencia y conservan el valor original en sus notas o gráficas.
           </p>
         </div>
       </div>
