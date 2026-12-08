@@ -1,9 +1,10 @@
 import MetricCard from "@/components/metric-card";
+import IndicatorStatusBadge from "@/components/indicator-status-badge";
 import DashboardChart from "@/components/dashboard-chart";
 import { getApplicationContext } from "@/lib/azure-sql/app-context";
 import { getAzureDashboardSummary } from "@/lib/azure-sql/dashboard";
 import { emptyDashboard, type DashboardSummary } from "@/lib/analytics/dashboard";
-import { lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
+import { indicatorStatus, lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 const format = (value: number | null, suffix = "") => value === null ? "—" : value.toFixed(1) + suffix;
 const formatPct = (value: number | null) => format(value, "%");
@@ -39,6 +40,12 @@ export default async function PortalHomePage() {
   const supportPct = isAzure
     ? targetAttainmentPercentage(summary.interactionsAvg, 5)
     : summary.activeSupportPct;
+  const ptgiPct = isAzure ? scaleToPercentage(summary.ptgiAverage ?? null, 0, 105) : null;
+  const resilienceStatus = indicatorStatus(resiliencePct, "resilience");
+  const intrusiveStatus = indicatorStatus(intrusivePct, "operational");
+  const goalsStatus = indicatorStatus(summary.goalCompletionPct, "operational");
+  const supportStatus = indicatorStatus(supportPct, "operational");
+  const ptgiStatus = indicatorStatus(ptgiPct, "resilience");
   const resilienceNote = isAzure
     ? "BRS original: " + format(summary.resilience) + " / 5 · conversión lineal del rango 1–5"
     : "Valor original: " + format(summary.resilience) + " / 100";
@@ -54,7 +61,7 @@ export default async function PortalHomePage() {
         <div>
           <p className="text-sm font-medium text-brand-700">{isStudent ? "Mi espacio" : "Panel de seguimiento"}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">{isStudent ? "Mi progreso" : "Resumen general"}</h1>
-          <p className="mt-2 text-sm text-muted">Indicadores descriptivos del período móvil de 12 meses. Los porcentajes muestran equivalencias de referencia; debajo se conserva la medición original.</p>
+          <p className="mt-2 text-sm text-muted">Indicadores descriptivos del período móvil de 12 meses. Los porcentajes muestran equivalencias de referencia; debajo se conserva la medición original. Los estados siguen los rangos del informe y no son puntos de corte clínicos.</p>
         </div>
         <a href="/api/reports/export" download
           className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-soft hover:bg-canvas">
@@ -67,10 +74,10 @@ export default async function PortalHomePage() {
       </div>}
 
       <section aria-label="Indicadores oficiales" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Resiliencia · equivalencia porcentual" value={formatPct(resiliencePct)} note={resilienceNote + (isStudent ? " · " + summary.evaluationsCount + " evaluaciones propias" : " · " + summary.evaluatedStudentsCount + " estudiantes · " + summary.evaluationsCount + " evaluaciones")} />
-        <MetricCard label="Índice favorable · pensamientos intrusivos" value={formatPct(intrusivePct)} note={intrusiveNote} accent="bg-amber-500" />
-        <MetricCard label="Cumplimiento de metas" value={formatPct(summary.goalCompletionPct)} note={(isAzure ? summary.goalsCount + " registros diarios de metas" : summary.goalsCount + " metas observadas") + " · porcentaje real: cumplidas / total"} accent="bg-indigo-500" />
-        <MetricCard label={isAzure ? "Red de apoyo · interacciones" : "Red de apoyo activa"} value={formatPct(supportPct)} note={supportNote} accent="bg-sky-500" />
+        <MetricCard status={resilienceStatus} label="Resiliencia · equivalencia porcentual" value={formatPct(resiliencePct)} note={resilienceNote + (isStudent ? " · " + summary.evaluationsCount + " evaluaciones propias" : " · " + summary.evaluatedStudentsCount + " estudiantes · " + summary.evaluationsCount + " evaluaciones")} />
+        <MetricCard status={intrusiveStatus} label="Índice favorable · pensamientos intrusivos" value={formatPct(intrusivePct)} note={intrusiveNote} accent="bg-amber-500" />
+        <MetricCard status={goalsStatus} label="Cumplimiento de metas" value={formatPct(summary.goalCompletionPct)} note={(isAzure ? summary.goalsCount + " registros diarios de metas" : summary.goalsCount + " metas observadas") + " · porcentaje real: cumplidas / total"} accent="bg-indigo-500" />
+        <MetricCard status={supportStatus} label={isAzure ? "Red de apoyo · interacciones" : "Red de apoyo activa"} value={formatPct(supportPct)} note={supportNote} accent="bg-sky-500" />
       </section>
 
       <div className="mt-7 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
@@ -99,8 +106,9 @@ export default async function PortalHomePage() {
                 <div className="h-px bg-line" />
                 <div>
                   <p className="text-sm text-muted">MO-PTG-01 · PTGI-21 global</p>
-                  <p className="mt-1 text-2xl font-semibold">{formatPct(scaleToPercentage(summary.ptgiAverage ?? null, 0, 105))}</p>
-                  <p className="mt-1 text-xs text-muted">Puntaje original: {format(summary.ptgiAverage ?? null)} / 105 · {summary.ptgiCount ?? 0} evaluaciones · medida complementaria separada de BRS</p>
+                  <p className="mt-1 text-2xl font-semibold">{formatPct(ptgiPct)}</p>
+                  <div className="mt-2"><IndicatorStatusBadge status={ptgiStatus} /></div>
+                  <p className="mt-1 text-xs text-muted">Puntaje original: {format(summary.ptgiAverage ?? null)} / 105 · {summary.ptgiCount ?? 0} evaluaciones · estado descriptivo, no clínico · medida complementaria separada de BRS</p>
                 </div>
               </>
             )}
