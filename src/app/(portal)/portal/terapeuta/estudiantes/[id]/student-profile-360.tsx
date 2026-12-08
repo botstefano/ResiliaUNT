@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MetricCard from "@/components/metric-card";
+import IndicatorStatusBadge from "@/components/indicator-status-badge";
 import DashboardChart from "@/components/dashboard-chart";
 import { formatSqlDateOnly, formatSqlDateTimePeru } from "@/lib/dates";
-import { lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
+import { indicatorStatus, lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 type ProfileData = {
   student: { id_estudiante: number; codigo_universitario: string; nombre_visible: string; ciclo_academico: number | null; turno: string | null };
@@ -176,6 +177,12 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
     : lowerIsBetterPercentage(intrusiveAverage, 150);
   const supportInteractions = latestNetwork ? Number(latestNetwork.interacciones_sociales) : null;
   const supportPct = targetAttainmentPercentage(supportInteractions, 5);
+  const ptgiPct = scaleToPercentage(ptgiAverage, 0, 105);
+  const resilienceStatus = indicatorStatus(resiliencePct, "resilience");
+  const intrusiveStatus = indicatorStatus(intrusivePct, "operational");
+  const goalsStatus = indicatorStatus(goalPct, "operational");
+  const supportStatus = indicatorStatus(supportPct, "operational");
+  const ptgiStatus = indicatorStatus(ptgiPct, "resilience");
   const supportDescription = latestNetwork
     ? "Último registro: " + supportInteractions + " interacciones · nivel percibido: " + (latestNetwork.nivel_apoyo ?? (latestNetwork.red_apoyo_activa ? "Activa" : "No activa")) + " · referencia operativa: 5"
     : "Sin registros de interacciones sociales";
@@ -193,11 +200,12 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Resiliencia · equivalencia porcentual" value={fmtPct(resiliencePct)} note={(isAzure ? "BRS original: " + fmt(brsAverage) + " / 5 · rango 1–5" : "Valor original: " + fmt(brsAverage) + " / 100") + (isAzure ? " · " + brsValidated.length + " mediciones validadas" : " · " + data.evaluations.length + " evaluaciones")} />
-        <MetricCard label="Índice favorable · pensamientos intrusivos" value={fmtPct(intrusivePct)} note={"Valor original: " + fmt(intrusiveAverage) + (isAzure ? " · referencia de 7 días" : " por 30 días") + " · referencia operativa: 5 por período (Azure) o 150 por 30 días"} accent="bg-amber-500" />
-        <MetricCard label="Metas personales cumplidas" value={fmtPct(goalPct)} note={goalDone + " de " + data.goals.length + " metas activas en estado Cumplida"} accent="bg-indigo-500" />
-        <MetricCard label="Red de apoyo · interacciones" value={fmtPct(supportPct)} note={supportDescription} accent="bg-sky-500" />
+        <MetricCard status={resilienceStatus} label="Resiliencia · equivalencia porcentual" value={fmtPct(resiliencePct)} note={(isAzure ? "BRS original: " + fmt(brsAverage) + " / 5 · rango 1–5" : "Valor original: " + fmt(brsAverage) + " / 100") + (isAzure ? " · " + brsValidated.length + " mediciones validadas" : " · " + data.evaluations.length + " evaluaciones")} />
+        <MetricCard status={intrusiveStatus} label="Índice favorable · pensamientos intrusivos" value={fmtPct(intrusivePct)} note={"Valor original: " + fmt(intrusiveAverage) + (isAzure ? " · referencia de 7 días" : " por 30 días") + " · referencia operativa: 5 por período (Azure) o 150 por 30 días"} accent="bg-amber-500" />
+        <MetricCard status={goalsStatus} label="Metas personales cumplidas" value={fmtPct(goalPct)} note={goalDone + " de " + data.goals.length + " metas activas en estado Cumplida"} accent="bg-indigo-500" />
+        <MetricCard status={supportStatus} label="Red de apoyo · interacciones" value={fmtPct(supportPct)} note={supportDescription} accent="bg-sky-500" />
       </section>
+      <p className="mt-2 text-xs leading-5 text-muted">Los estados son clasificaciones descriptivas de los rangos del informe; no constituyen puntos de corte clínicos ni diagnósticos.</p>
 
       <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft">
         <h2 className="font-semibold">Tendencia de indicadores</h2>
@@ -254,7 +262,7 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
 
             <div>
               <h3 className="text-sm font-semibold">PTGI-21 · Crecimiento postraumático</h3>
-              <p className="mt-1 text-xs text-muted">{ptgiAssessments.length} aplicaciones registradas · promedio validado {ptgiAverage === null ? "—" : fmtPct(scaleToPercentage(ptgiAverage, 0, 105)) + " · original " + ptgiAverage.toFixed(1) + " / 105"}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted"><span>{ptgiAssessments.length} aplicaciones registradas · promedio validado {ptgiAverage === null ? "—" : fmtPct(ptgiPct) + " · original " + ptgiAverage.toFixed(1) + " / 105"}</span><IndicatorStatusBadge status={ptgiStatus} /></div>
               <div className="mt-3 space-y-3">
                 {ptgiAssessments.length ? ptgiAssessments.map((row) => (
                   <article key={row.id_evaluacion_cpt} className="rounded-xl border border-line p-3">
