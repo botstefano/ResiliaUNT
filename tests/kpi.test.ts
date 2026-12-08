@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  average, latestByKey, lowerIsBetterPercentage, normalizeTo30Days,
+  average, indicatorStatus, latestByKey, lowerIsBetterPercentage, normalizeTo30Days,
   pearsonCorrelation, percentage, scaleToPercentage, targetAttainmentPercentage,
 } from "../src/lib/analytics/kpi";
 
@@ -73,5 +73,29 @@ describe("cálculo de indicadores ResiliaUNT", () => {
   it("no informa correlación con menos de diez pares o sin variabilidad", () => {
     expect(pearsonCorrelation([1, 2, 3], [2, 4, 6])).toBeNull();
     expect(pearsonCorrelation(Array(10).fill(1), Array(10).fill(3))).toBeNull();
+  });
+});
+
+
+describe("clasificación de estados descriptivos del informe", () => {
+  it("clasifica BRS y PTGI con los rangos Excelente/Bueno/Malo", () => {
+    expect(indicatorStatus(75.1, "resilience").label).toBe("Excelente");
+    expect(indicatorStatus(75, "resilience").label).toBe("Bueno");
+    expect(indicatorStatus(50, "resilience").label).toBe("Bueno");
+    expect(indicatorStatus(49.9, "resilience").label).toBe("Malo");
+  });
+
+  it("clasifica intrusivos, metas y red de apoyo con Bueno/Regular/Malo", () => {
+    expect(indicatorStatus(70.1, "operational").label).toBe("Bueno");
+    expect(indicatorStatus(70, "operational").label).toBe("Regular");
+    expect(indicatorStatus(50, "operational").label).toBe("Regular");
+    expect(indicatorStatus(49.9, "operational").label).toBe("Malo");
+  });
+
+  it("marca como Sin datos los indicadores sin porcentaje calculable", () => {
+    expect(indicatorStatus(null, "resilience")).toEqual({
+      label: "Sin datos",
+      tone: "unavailable",
+    });
   });
 });
