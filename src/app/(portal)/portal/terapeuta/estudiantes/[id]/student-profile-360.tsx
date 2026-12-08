@@ -248,7 +248,12 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
                     <p className="mt-2 text-sm font-semibold tabular-nums">
                       {row.estado_evaluacion === "Validada" ? fmtPct(scaleToPercentage(Number(row.puntaje_brs_promedio), 1, 5)) + " · equivalente" : "Pendiente de revisión"}
                     </p>
-                    {row.estado_evaluacion === "Validada" && <p className="mt-1 text-xs text-muted">Puntaje original: {Number(row.puntaje_brs_promedio).toFixed(2)} / 5</p>}
+                    {row.estado_evaluacion === "Validada" && (
+                      <>
+                        <p className="mt-1 text-xs text-muted">Puntaje original: {Number(row.puntaje_brs_promedio).toFixed(2)} / 5</p>
+                        <div className="mt-2"><IndicatorStatusBadge status={indicatorStatus(scaleToPercentage(Number(row.puntaje_brs_promedio), 1, 5), "resilience")} /></div>
+                      </>
+                    )}
                     {canManage && row.estado_evaluacion === "Completa" && row.consentimiento_registrado && Number(row.respuestas) === 6 && (
                       <button type="button" disabled={actionBusy} onClick={() => validateAssessment("BRS-6", row.id_evaluacion_brs)}
                         className="mt-3 rounded-lg bg-brand-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
@@ -274,7 +279,12 @@ export default function StudentProfile360({ studentId, canManage = false }: { st
                     <p className="mt-2 text-sm font-semibold tabular-nums">
                       {row.estado_evaluacion === "Validada" ? fmtPct(scaleToPercentage(Number(row.puntaje_total_cpt), 0, 105)) + " · equivalente" : row.estado_evaluacion === "Incompleta" ? "Autorizada · pendiente de respuesta" : "Pendiente de revisión"}
                     </p>
-                    {row.estado_evaluacion === "Validada" && <p className="mt-1 text-xs text-muted">Puntaje original: {Number(row.puntaje_total_cpt).toFixed(0)} / 105</p>}
+                    {row.estado_evaluacion === "Validada" && (
+                      <>
+                        <p className="mt-1 text-xs text-muted">Puntaje original: {Number(row.puntaje_total_cpt).toFixed(0)} / 105</p>
+                        <div className="mt-2"><IndicatorStatusBadge status={indicatorStatus(scaleToPercentage(Number(row.puntaje_total_cpt), 0, 105), "resilience")} /></div>
+                      </>
+                    )}
                     {canManage && row.estado_evaluacion === "Completa" && row.consentimiento_registrado && Number(row.respuestas) === 21 && (
                       <button type="button" disabled={actionBusy} onClick={() => validateAssessment("PTGI-21", row.id_evaluacion_cpt)}
                         className="mt-3 rounded-lg bg-brand-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
