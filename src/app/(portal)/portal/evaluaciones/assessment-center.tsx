@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import IndicatorStatusBadge from "@/components/indicator-status-badge";
+import { indicatorStatus, scaleToPercentage } from "@/lib/analytics/kpi";
 import {
   ASSESSMENT_DEFINITIONS,
   formatAssessmentStatus,
@@ -236,7 +238,15 @@ export default function AssessmentCenter() {
                   <p className="text-sm font-medium">{displayDate(row.fecha)}</p>
                   <p className="mt-1 text-xs text-muted">{formatAssessmentStatus(row.status)}</p>
                 </div>
-                <p className="text-sm font-semibold tabular-nums">{row.score === null ? "En revisión" : Number(row.score).toFixed(2) + " / 5"}</p>
+                <div className="text-right">
+                  <p className="text-sm font-semibold tabular-nums">{row.score === null ? "En revisión" : Number(row.score).toFixed(2) + " / 5"}</p>
+                  {row.score !== null && (
+                    <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
+                      <span className="text-xs text-muted">{scaleToPercentage(Number(row.score), 1, 5)?.toFixed(1)}%</span>
+                      <IndicatorStatusBadge status={indicatorStatus(scaleToPercentage(Number(row.score), 1, 5), "resilience")} />
+                    </div>
+                  )}
+                </div>
               </article>
             )) : <p className="text-sm text-muted">Aún no hay aplicaciones BRS.</p>}
           </div>
@@ -251,7 +261,15 @@ export default function AssessmentCenter() {
                   <p className="text-sm font-medium">{displayDate(row.fecha)}</p>
                   <p className="mt-1 text-xs text-muted">{formatAssessmentStatus(row.status)}</p>
                 </div>
-                <p className="text-sm font-semibold tabular-nums">{row.score === null ? "En revisión" : Number(row.score) + " / 105"}</p>
+                <div className="text-right">
+                  <p className="text-sm font-semibold tabular-nums">{row.score === null ? "En revisión" : Number(row.score) + " / 105"}</p>
+                  {row.score !== null && (
+                    <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
+                      <span className="text-xs text-muted">{scaleToPercentage(Number(row.score), 0, 105)?.toFixed(1)}%</span>
+                      <IndicatorStatusBadge status={indicatorStatus(scaleToPercentage(Number(row.score), 0, 105), "resilience")} />
+                    </div>
+                  )}
+                </div>
               </article>
             )) : <p className="text-sm text-muted">Aún no hay aplicaciones PTGI autorizadas.</p>}
           </div>

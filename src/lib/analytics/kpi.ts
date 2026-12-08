@@ -109,3 +109,37 @@ export function targetAttainmentPercentage(
   ) return null;
   return Math.min(100, Math.max(0, (value / target) * 100));
 }
+
+
+export type IndicatorStatusScheme = "resilience" | "operational";
+export type IndicatorStatusTone = "excellent" | "good" | "regular" | "poor" | "unavailable";
+export type IndicatorStatus = {
+  label: string;
+  tone: IndicatorStatusTone;
+};
+
+/**
+ * Clasificación descriptiva de los porcentajes según los rangos del informe.
+ * No representa puntos de corte clínicos ni sustituye una valoración profesional.
+ *
+ * resilience: Excelente >75%; Bueno 50–75%; Malo <50%.
+ * operational: Bueno >70%; Regular 50–70%; Malo <50%.
+ */
+export function indicatorStatus(
+  value: number | null | undefined,
+  scheme: IndicatorStatusScheme,
+): IndicatorStatus {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return { label: "Sin datos", tone: "unavailable" };
+  }
+
+  if (scheme === "resilience") {
+    if (value > 75) return { label: "Excelente", tone: "excellent" };
+    if (value >= 50) return { label: "Bueno", tone: "good" };
+    return { label: "Malo", tone: "poor" };
+  }
+
+  if (value > 70) return { label: "Bueno", tone: "good" };
+  if (value >= 50) return { label: "Regular", tone: "regular" };
+  return { label: "Malo", tone: "poor" };
+}
