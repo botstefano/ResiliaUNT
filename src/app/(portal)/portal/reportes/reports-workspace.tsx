@@ -6,7 +6,8 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import MetricCard from "@/components/metric-card";
-import { lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
+import IndicatorStatusBadge from "@/components/indicator-status-badge";
+import { indicatorStatus, lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 type MonthlyR1 = {
   mes: string;
@@ -218,6 +219,11 @@ export default function ReportsWorkspace() {
   const goalDoneTotal = (data?.r3.goals ?? []).reduce((sum, row) => sum + row.cumplidas, 0);
   const goalPendingTotal = (data?.r3.goals ?? []).reduce((sum, row) => sum + row.pendientes, 0);
   const ptgiCount = (data?.r4.growth ?? []).reduce((sum, row) => sum + row.evaluaciones, 0);
+  const resiliencePct = scaleToPercentage(data?.summary?.promedioBRS ?? null, 1, 5);
+  const intrusivePct = lowerIsBetterPercentage(data?.summary?.promedioIntrusivos7Dias ?? null, 5);
+  const goalsPct = data?.summary?.porcentajeMetas ?? null;
+  const supportPct = targetAttainmentPercentage(data?.summary?.interaccionesSocialesPromedio ?? null, 5);
+  const ptgiPct = scaleToPercentage(data?.summary?.promedioPTGI21 ?? null, 0, 105);
 
   return (
     <div className="space-y-6">
@@ -265,12 +271,14 @@ export default function ReportsWorkspace() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="Resiliencia · equivalencia porcentual" value={formatPercent(scaleToPercentage(data?.summary?.promedioBRS, 1, 5))} note={"BRS original: " + formatNumber(data?.summary?.promedioBRS) + " / 5 · " + (data?.summary?.evaluacionesBRS ?? 0) + " evaluaciones"} />
-        <MetricCard label="Índice favorable · intrusivos" value={formatPercent(lowerIsBetterPercentage(data?.summary?.promedioIntrusivos7Dias, 5))} note={"Valor original: " + formatNumber(data?.summary?.promedioIntrusivos7Dias) + " · referencia de 7 días · umbral operativo superior: 5"} accent="bg-amber-500" />
-        <MetricCard label="Cumplimiento de metas" value={formatPercent(data?.summary?.porcentajeMetas ?? null)} note={"Porcentaje real · " + goalDoneTotal + " cumplidas / " + (goalDoneTotal + goalPendingTotal) + " registradas"} accent="bg-indigo-500" />
-        <MetricCard label="Red de apoyo · interacciones" value={formatPercent(targetAttainmentPercentage(data?.summary?.interaccionesSocialesPromedio, 5))} note={"Promedio original: " + formatNumber(data?.summary?.interaccionesSocialesPromedio) + " interacciones · referencia operativa: 5"} accent="bg-sky-500" />
-        <MetricCard label="Crecimiento postraumático · PTGI-21" value={formatPercent(scaleToPercentage(data?.summary?.promedioPTGI21, 0, 105))} note={"Puntaje original: " + formatNumber(data?.summary?.promedioPTGI21, 1) + " / 105 · " + ptgiCount + " evaluaciones validadas"} accent="bg-violet-500" />
+        <MetricCard status={indicatorStatus(resiliencePct, "resilience")} label="Resiliencia · equivalencia porcentual" value={formatPercent(resiliencePct)} note={"BRS original: " + formatNumber(data?.summary?.promedioBRS) + " / 5 · " + (data?.summary?.evaluacionesBRS ?? 0) + " evaluaciones"} />
+        <MetricCard status={indicatorStatus(intrusivePct, "operational")} label="Índice favorable · intrusivos" value={formatPercent(intrusivePct)} note={"Valor original: " + formatNumber(data?.summary?.promedioIntrusivos7Dias) + " · referencia de 7 días · umbral operativo superior: 5"} accent="bg-amber-500" />
+        <MetricCard status={indicatorStatus(goalsPct, "operational")} label="Cumplimiento de metas" value={formatPercent(goalsPct)} note={"Porcentaje real · " + goalDoneTotal + " cumplidas / " + (goalDoneTotal + goalPendingTotal) + " registradas"} accent="bg-indigo-500" />
+        <MetricCard status={indicatorStatus(supportPct, "operational")} label="Red de apoyo · interacciones" value={formatPercent(supportPct)} note={"Promedio original: " + formatNumber(data?.summary?.interaccionesSocialesPromedio) + " interacciones · referencia operativa: 5"} accent="bg-sky-500" />
+        <MetricCard status={indicatorStatus(ptgiPct, "resilience")} label="Crecimiento postraumático · PTGI-21" value={formatPercent(ptgiPct)} note={"Puntaje original: " + formatNumber(data?.summary?.promedioPTGI21, 1) + " / 105 · " + ptgiCount + " evaluaciones validadas"} accent="bg-violet-500" />
       </section>
+
+      <p className="text-xs leading-5 text-muted">Los estados siguen los rangos descriptivos del informe. En BRS y PTGI-21 no representan puntos de corte clínicos ni diagnósticos; los porcentajes conservan sus puntajes originales como referencia.</p>
 
       <section className="rounded-2xl border border-line bg-white p-5 shadow-soft">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
