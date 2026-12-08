@@ -6,7 +6,6 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import MetricCard from "@/components/metric-card";
-import IndicatorStatusBadge from "@/components/indicator-status-badge";
 import { indicatorStatus, lowerIsBetterPercentage, scaleToPercentage, targetAttainmentPercentage } from "@/lib/analytics/kpi";
 
 type MonthlyR1 = {
