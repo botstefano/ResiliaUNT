@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, BarChart3, CalendarDays, ClipboardCheck, HeartHandshake, LogOut, ShieldCheck, Target } from "lucide-react";
+import { Activity, BarChart3, CalendarDays, ClipboardCheck, HeartHandshake, LogOut, ShieldCheck, Target, TrendingUp } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { AppRole } from "@/lib/auth/context";
 import ChatbotWidget from "@/components/chatbot-widget";
@@ -27,6 +27,7 @@ export default function PortalShell({ children, role, displayName, isDemo = fals
     { href: "/portal/sesiones", label: "Mis sesiones", icon: CalendarDays, show: role === "estudiante" || role === "terapeuta" },
     { href: "/portal/terapeuta", label: "Seguimiento", icon: HeartHandshake, show: role === "terapeuta" },
     { href: "/portal/reportes", label: "Reportes BI", icon: BarChart3, show: role === "terapeuta" || role === "administrador" },
+    { href: "/portal/kpi-examen", label: "KPI del examen", icon: TrendingUp, show: role === "terapeuta" || role === "administrador" },
     { href: "/portal/admin", label: "Administración", icon: ShieldCheck, show: role === "administrador" },
   ].filter((item) => item.show);
 
